@@ -454,12 +454,6 @@
         const currentDistance = Math.abs(playerPosition.getComponent(currentFace.axis));
         const candidateDistance = Math.abs(playerPosition.getComponent(candidate.axis));
         if (candidateDistance > currentDistance + FACE_SWITCH_HYSTERESIS) {
-          if (!oldOrbital && !isOrbital && oldFace.axis !== candidate.axis) {
-            const newNormal = faceNormal(candidate);
-            const component = velocity.dot(newNormal);
-            velocity.addScaledVector(newNormal, -component);
-            velocity.addScaledVector(faceNormal(oldFace), -component);
-          }
           currentFace = candidate;
         }
       }
