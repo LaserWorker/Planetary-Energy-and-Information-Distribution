@@ -300,7 +300,7 @@ const ORBIT_PULL = 20;
 
 
 
-    const inventory = [0, 0, 0, Infinity, 8];
+    const inventory = [0, 0, 0, Infinity, 100];
     let selectedBlock = 4;
     const edits = { removed: new Set(), placed: new Map() };
     const projectiles = [];
@@ -587,7 +587,7 @@ gravity.copy(worldUp).multiplyScalar(-strength);
         const [u, v] = [coordinates[face.uAxis], coordinates[face.vAxis]];
         if (type >= 0 && Math.abs(u - centerU) <= PATCH_RADIUS && Math.abs(v - centerV) <= PATCH_RADIUS) {
           const placedFaceCoordinate = coordinates[face.axis];
-          if (Math.abs(placedFaceCoordinate - face.sign * (HALF_WORLD - 1)) <= 2) {
+          if (face.sign * placedFaceCoordinate >= HALF_WORLD) {
             buckets[type].push({ coordinates, type });
           }
         }
