@@ -225,6 +225,8 @@
     const VISIBLE_DEPTH = 32;
     const FACE_SWITCH_HYSTERESIS = 0.2;
     const BLOCK_SIZE = 1;
+    const INTERACTION_RANGE = 5;
+    const CAMERA_DISTANCE = 7;
     const BASE_COLORS = [0x28aabd, 0x78818c, 0x92704b, 0x343944, 0xaa5cec];
     const BLOCKS = [
       { name: "Water", color: 0x28aabd },
@@ -253,7 +255,7 @@ const ORBIT_PULL = 20;
     scene.background = new THREE.Color(0x10151e);
     const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 4000);
     const raycaster = new THREE.Raycaster();
-    raycaster.far = 9;
+    raycaster.far = CAMERA_DISTANCE + INTERACTION_RANGE + 1;
     const pointer = new THREE.Vector2(0, 0);
     const cameraWorldUp = new THREE.Vector3(0, 1, 0);
 
@@ -616,7 +618,16 @@ gravity.copy(worldUp).multiplyScalar(-strength);
     function findTargetBlock() {
       raycaster.setFromCamera(pointer, camera);
       const intersections = raycaster.intersectObjects(worldBlocks.children, false);
-      return intersections.find((hit) => hit.distance <= 8);
+      return intersections.find((hit) => {
+        if (hit.instanceId === undefined) return false;
+        const coordinates = hit.object.userData.blocks[hit.instanceId];
+        const blockCenter = new THREE.Vector3(
+          coordinates[0] + 0.5,
+          coordinates[1] + 0.5,
+          coordinates[2] + 0.5,
+        );
+        return blockCenter.distanceTo(playerPosition) <= INTERACTION_RANGE;
+      });
     }
 
     function mineBlock() {
@@ -723,7 +734,7 @@ gravity.copy(worldUp).multiplyScalar(-strength);
     .applyQuaternion(viewFrame);
 
   const target = playerPosition.clone().addScaledVector(up, 0.55);
-  camera.position.copy(target).addScaledVector(aim, -7);
+  camera.position.copy(target).addScaledVector(aim, -CAMERA_DISTANCE);
   camera.up.copy(up);
   camera.lookAt(target.addScaledVector(aim, 1));
 
