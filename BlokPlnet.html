@@ -196,7 +196,7 @@
   <div id="hotbar" class="panel" aria-label="Block inventory"></div>
   <div id="help" class="panel">
     <b>WASD</b> move &nbsp; <b>Space</b> jump &nbsp; <b>Mouse</b> look<br>
-    <b>Left click</b> mine &nbsp; <b>Right click</b> place<br>
+    <b>Left click</b> mine &nbsp; <b>Right click</b> place / boost while airborne<br>
     <b>Q</b> throw Velocity block &nbsp; <b>Esc</b> pause
   </div>
   <div id="notice" role="status"></div>
@@ -339,7 +339,7 @@ const ORBIT_PULL = 20;
 //  return SURFACE_GRAVITY * HALF_WORLD / Math.max(distance, HALF_WORLD);
 //}
 function radialGravity(distance) {
-  const orbitRadius = ORBIT_ALTITUDE; // 950
+  const orbitRadius = HALF_WORLD + ORBIT_ALTITUDE;
   const r = Math.max(distance, orbitRadius);
   return ORBIT_PULL * (orbitRadius / r) ** 2;
 }
@@ -692,23 +692,26 @@ gravity.copy(worldUp).multiplyScalar(-strength);
       showNotice(`${BLOCKS[selectedBlock].name} placed.`);
     }
 
-    function throwVelocityBlock() {
+    function throwVelocityBlock(ejectOppositeCamera = false) {
       if (inventory[4] < 1) {
         showNotice("No Velocity blocks left.");
         return;
       }
       camera.getWorldDirection(cameraForward).normalize();
-      const start = playerPosition.clone().addScaledVector(cameraForward, 1.2).addScaledVector(worldUp, 0.45);
+      const ejectionDirection = ejectOppositeCamera ? cameraForward.clone().negate() : cameraForward;
+      const start = playerPosition.clone().addScaledVector(ejectionDirection, 1.2).addScaledVector(worldUp, 0.45);
       const projectileMesh = new THREE.Mesh(blockGeometry, blockMaterials[4]);
       projectileMesh.scale.setScalar(0.7);
       projectileMesh.position.copy(start);
       scene.add(projectileMesh);
-      const projectileVelocity = cameraForward.clone().multiplyScalar(VELOCITY_THROW_SPEED);
+      const projectileVelocity = ejectionDirection.clone().multiplyScalar(VELOCITY_THROW_SPEED);
       projectiles.push({ mesh: projectileMesh, velocity: projectileVelocity, age: 0 });
-      velocity.addScaledVector(cameraForward, -PLAYER_RECOIL_SPEED);
+      velocity.addScaledVector(cameraForward, ejectOppositeCamera ? PLAYER_RECOIL_SPEED : -PLAYER_RECOIL_SPEED);
       inventory[4] -= 1;
       updateHotbar();
-      showNotice(`Block: ${VELOCITY_THROW_SPEED.toFixed(1)} blocks/s · recoil: ${PLAYER_RECOIL_SPEED.toFixed(1)} blocks/s opposite.`);
+      showNotice(ejectOppositeCamera
+        ? `Block ejected opposite your view · boost: ${PLAYER_RECOIL_SPEED.toFixed(1)} blocks/s forward.`
+        : `Block: ${VELOCITY_THROW_SPEED.toFixed(1)} blocks/s · recoil: ${PLAYER_RECOIL_SPEED.toFixed(1)} blocks/s opposite.`);
     }
 
  //   function updateCamera() {
@@ -787,6 +790,12 @@ gravity.copy(worldUp).multiplyScalar(-strength);
 const moveForward = forwardReference.clone()
   .applyAxisAngle(cameraWorldUp, yaw)
   .applyQuaternion(moveFrame);
+moveForward.addScaledVector(worldUp, -moveForward.dot(worldUp));
+if (moveForward.lengthSq() < 0.001) {
+  cameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+  moveForward.copy(cameraRight).addScaledVector(worldUp, -cameraRight.dot(worldUp));
+}
+moveForward.normalize();
 const moveRight = moveForward.clone().cross(worldUp).normalize();
 //      cameraForward.copy(forwardReference).applyAxisAngle(cameraWorldUp, yaw).normalize();
 //      cameraRight.copy(cameraForward).cross(cameraWorldUp).normalize();
@@ -815,8 +824,6 @@ const moveRight = moveForward.clone().cross(worldUp).normalize();
       velocity.addScaledVector(gravity, delta);
 
 
-playerPosition.addScaledVector(velocity, delta);
-resolveBlockGrounding();
 //velocity.clampLength(0, MAX_SPEED);
 const steps = Math.max(1, Math.ceil(velocity.length() * delta / 0.4));
 for (let i = 0; i < steps; i += 1) {
@@ -899,7 +906,10 @@ for (let i = 0; i < steps; i += 1) {
     canvas.addEventListener("mousedown", (event) => {
       if (document.pointerLockElement !== canvas) return;
       if (event.button === 0) mineBlock();
-      if (event.button === 2) placeBlock();
+      if (event.button === 2) {
+        if (grounded) placeBlock();
+        else throwVelocityBlock(true);
+      }
     });
     canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
