@@ -211,6 +211,9 @@
 
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script>
+const PLANET_FILE_URL = "./planet.txt"; // Change to your planet file path
+const planetBlocks = new Map();         // "x,y,z" -> { type, actionUrl }
+const blockTypeActions = new Map();       // typeIndex -> actionUrl
 
     const WORLD_SIZE = 500;
     const HALF_WORLD = WORLD_SIZE / 2;
@@ -479,6 +482,100 @@ document.addEventListener("keydown", (event) => {
 updateSun(0);
 // ===== END SUN =====
     
+    
+function ensureBlockType(name, color = 0x9aa5b4) {
+  const existingIndex = BLOCKS.findIndex(
+    (block) => block.name.toLowerCase() === name.trim().toLowerCase(),
+  );
+  if (existingIndex >= 0) return existingIndex;
+
+  const index = BLOCKS.length;
+  BLOCKS.push({ name: name.trim(), color });
+  BASE_COLORS.push(color);
+  blockMaterials.push(new THREE.MeshBasicMaterial({
+    color,
+    toneMapped: false,
+    transparent: true,
+  }));
+  return index;
+}
+
+function parseTuple3(raw) {
+  const parts = raw.trim().split(/[\s,]+/).map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+    throw new Error(`Invalid coordinate tuple: [${raw}]`);
+  }
+  return parts;
+}
+
+function parseLocationSets(rawLocations) {
+  const coords = [];
+  // Match [...] groups separated by commas
+  const groups = rawLocations.match(/\[[^\]]+\]/g) || [];
+  for (const group of groups) {
+    const inner = group.slice(1, -1).trim();
+    const rangeMatch = inner.match(/^(.+?)\s*(?:\.\.\.|…|\.\.)\s*(.+)$/);
+    if (rangeMatch) {
+      const [x1, y1, z1] = parseTuple3(rangeMatch[1]);
+      const [x2, y2, z2] = parseTuple3(rangeMatch[2]);
+      const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+      const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
+      const minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
+      for (let x = minX; x <= maxX; x += 1) {
+        for (let y = minY; y <= maxY; y += 1) {
+          for (let z = minZ; z <= maxZ; z += 1) {
+            coords.push([x, y, z]);
+          }
+        }
+      }
+    } else {
+      coords.push(parseTuple3(inner));
+    }
+  }
+  return coords;
+}
+
+function parsePlanetFile(text) {
+  planetBlocks.clear();
+  blockTypeActions.clear();
+
+  const lines = text.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+
+    const parts = line.split(";").map((s) => s.trim());
+    if (parts.length < 3) continue;
+
+    const [typeName, actionUrlRaw, locationsRaw] = parts;
+    const type = ensureBlockType(typeName);
+    const actionUrl = (!actionUrlRaw || actionUrlRaw === "none" || actionUrlRaw === "-")
+      ? null
+      : actionUrlRaw;
+
+    if (actionUrl) blockTypeActions.set(type, actionUrl);
+
+    const locations = parseLocationSets(locationsRaw);
+    for (const [x, y, z] of locations) {
+      planetBlocks.set(cellKey(x, y, z), { type, actionUrl });
+    }
+  }
+}
+
+async function triggerBlockAction(coordinates, type) {
+  const entry = planetBlocks.get(cellKey(coordinates[0], coordinates[1], coordinates[2]));
+  const actionUrl = entry?.actionUrl ?? blockTypeActions.get(type) ?? null;
+  if (!actionUrl) return;
+
+  try {
+    const response = await fetch(actionUrl);
+    const payload = await response.text();
+    showNotice(`Action (${BLOCKS[type].name}): ${payload.slice(0, 60)}`);
+  } catch (err) {
+    showNotice(`Action failed for ${BLOCKS[type].name}`);
+  }
+}
+// ---End file load
 
 //function radialGravity(distance) {
 //  return SURFACE_GRAVITY * HALF_WORLD / Math.max(distance, HALF_WORLD);
@@ -675,14 +772,22 @@ gravity.copy(worldUp).multiplyScalar(-strength);
 //      gravity.copy(worldUp).multiplyScalar(-gravityStrength);
 //      return radialAltitude;
 //    }
-
-    function blockTypeAt(x, y, z) {
-      const key = cellKey(x, y, z);
-      if (edits.placed.has(key)) return edits.placed.get(key);
-      if (edits.removed.has(key)) return -1;
-      if (x < -HALF_WORLD || x >= HALF_WORLD || y < -HALF_WORLD || y >= HALF_WORLD || z < -HALF_WORLD || z >= HALF_WORLD) return -1;
-      return proceduralBlockType(x, y, z);
-    }
+function blockTypeAt(x, y, z) {
+  const key = cellKey(x, y, z);
+  if (edits.placed.has(key)) return edits.placed.get(key);
+  if (edits.removed.has(key)) return -1;
+  if (x < -HALF_WORLD || x >= HALF_WORLD || y < -HALF_WORLD || y >= HALF_WORLD || z < -HALF_WORLD || z >= HALF_WORLD) return -1;
+  if (planetBlocks.has(key)) return planetBlocks.get(key).type;
+  return proceduralBlockType(x, y, z);
+}
+// --- New from :
+//    function blockTypeAt(x, y, z) {
+//      const key = cellKey(x, y, z);
+//      if (edits.placed.has(key)) return edits.placed.get(key);
+//      if (edits.removed.has(key)) return -1;
+//      if (x < -HALF_WORLD || x >= HALF_WORLD || y < -HALF_WORLD || y >= HALF_WORLD || z < -HALF_WORLD || z >= HALF_WORLD) return -1;
+//      return proceduralBlockType(x, y, z);
+//    }
 
     function blockCoordinates(face, u, v, depth = 0) {
       const coordinates = [0, 0, 0];
@@ -693,6 +798,7 @@ gravity.copy(worldUp).multiplyScalar(-strength);
       coordinates[face.vAxis] = v;
       return coordinates;
     }
+    
 
     function buildSurfacePatch() {
       const face = currentFace;
@@ -776,6 +882,34 @@ gravity.copy(worldUp).multiplyScalar(-strength);
       });
     }
 
+/// ---File Load Add
+function rebuildPlanetTextures() {
+  for (const record of faceTextures.values()) {
+    record.texture.dispose();
+  }
+  faceTextures.clear();
+  planet.material = FACE_DEFINITIONS.map((face) => new THREE.MeshBasicMaterial({
+    map: makeFaceTexture(face),
+    toneMapped: false,
+    transparent: true,
+  }));
+  patchKey = "";
+  buildSurfacePatch();
+  updateHotbar();
+}
+
+async function loadPlanetFile(url = PLANET_FILE_URL) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Failed to load planet file: ${response.status}`);
+  const text = await response.text();
+  parsePlanetFile(text);
+  rebuildPlanetTextures();
+  showNotice(`Loaded planet (${planetBlocks.size} custom blocks).`);
+}
+///--End Load functions
+
+
+
     function mineBlock() {
       const hit = findTargetBlock();
       if (!hit || hit.instanceId === undefined) {
@@ -817,7 +951,9 @@ gravity.copy(worldUp).multiplyScalar(-strength);
       const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
       const target = coordinates.map((coordinate, axis) => coordinate + Math.round(normal.getComponent(axis)));
       const distance = new THREE.Vector3(target[0] + 0.5, target[1] + 0.5, target[2] + 0.5).distanceTo(playerPosition);
-      if (distance < 1.5) {
+      const type = hit.object.userData.blockType;
+      if (distance < 1) {
+        void triggerBlockAction(coordinates, type);
         showNotice("Move back to place a block there.");
         return;
       }
@@ -981,7 +1117,7 @@ for (let i = 0; i < steps; i += 1) {
       updateGravityMode();
       updateProjectiles(delta);
       buildSurfacePatch();
-      updateCamera();
+//      updateCamera();
       updateReadout(playerPosition.length() - HALF_WORLD);
       updateCamera(delta);
       updateReadout(updateGravityMode());
@@ -1083,5 +1219,4 @@ for (let i = 0; i < steps; i += 1) {
   </script>
 </body>
 </html>
-
 
