@@ -335,6 +335,151 @@ const ORBIT_PULL = 20;
     const notice = document.querySelector("#notice");
 
 
+
+// ===== SUN =====
+// Paste inside your <script>, directly ABOVE the final lines:
+//     updateHotbar();
+//     updateGravityMode();
+//
+// The planet stays at (0,0,0) and the Sun circles it. This is the same motion as the
+// planet orbiting the Sun, seen from the planet, so your block code keeps working.
+
+const SUN_HALF = 1800;                                // the Sun is a 3600-block cube
+const SUN_SURFACE_GRAVITY = 274;                      // real Sun: 274 m/s² (1 block = 1 m)
+const SUN_GM = SUN_SURFACE_GRAVITY * SUN_HALF ** 2;
+const SUN_DISTANCE = 20000;
+const YEAR_RATE = Math.sqrt(SUN_GM / SUN_DISTANCE ** 3); // Kepler: one year is about 10 minutes
+const ORBIT_TILT = -0.4;
+const orbitA = new THREE.Vector3(1, 0, 0);
+const orbitB = new THREE.Vector3(0, Math.sin(ORBIT_TILT), Math.cos(ORBIT_TILT));
+const orbitNormal = orbitA.clone().cross(orbitB).normalize();
+const sunPosition = new THREE.Vector3();
+const sunVelocity = new THREE.Vector3();
+let yearAngle = -Math.PI / 2;
+
+const sunCanvas = document.createElement("canvas");
+sunCanvas.width = sunCanvas.height = 48;
+const sunPaint = sunCanvas.getContext("2d");
+for (let x = 0; x < 48; x += 1) {
+  for (let y = 0; y < 48; y += 1) {
+    sunPaint.fillStyle = ["#ffd23f", "#ffb627", "#ff9a1f", "#ffe577"][Math.floor(Math.random() * 4)];
+    sunPaint.fillRect(x, y, 1, 1);
+  }
+}
+const sunTexture = new THREE.CanvasTexture(sunCanvas);
+sunTexture.colorSpace = THREE.SRGBColorSpace;
+sunTexture.magFilter = THREE.NearestFilter;
+const sun = new THREE.Mesh(
+  new THREE.BoxGeometry(SUN_HALF * 2, SUN_HALF * 2, SUN_HALF * 2),
+  new THREE.MeshBasicMaterial({ map: sunTexture, toneMapped: false }),
+);
+sun.add(new THREE.Mesh(
+  new THREE.BoxGeometry(SUN_HALF * 2.3, SUN_HALF * 2.3, SUN_HALF * 2.3),
+  new THREE.MeshBasicMaterial({ color: 0xff9a1f, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }),
+));
+scene.add(sun);
+camera.near = 0.3;
+camera.far = 80000;
+camera.updateProjectionMatrix();
+
+function updateSun(delta) {
+  yearAngle += YEAR_RATE * delta;
+  const c = Math.cos(yearAngle);
+  const s = Math.sin(yearAngle);
+  sunPosition.copy(orbitA).multiplyScalar(c).addScaledVector(orbitB, s).multiplyScalar(SUN_DISTANCE);
+  sunVelocity.copy(orbitA).multiplyScalar(-s).addScaledVector(orbitB, c).multiplyScalar(SUN_DISTANCE * YEAR_RATE);
+  sun.position.copy(sunPosition);
+}
+
+// Inverse-square pull on an object, minus the pull on the planet itself
+// (we are watching from the planet, which is also falling around the Sun).
+function sunPull(position) {
+  const toSun = sunPosition.clone().sub(position);
+  const distance = Math.max(toSun.length(), SUN_HALF);
+  const onObject = toSun.normalize().multiplyScalar(SUN_GM / distance ** 2);
+  const onPlanet = sunPosition.clone().normalize().multiplyScalar(SUN_GM / SUN_DISTANCE ** 2);
+  return onObject.sub(onPlanet);
+}
+
+const planetGravityMode = updateGravityMode;
+updateGravityMode = function () {
+  const altitude = planetGravityMode();
+  const distance = playerPosition.distanceTo(sunPosition);
+  const nearSun = 1 - THREE.MathUtils.smoothstep(distance, 4500, 8000);
+  if (nearSun > 0) {
+    // Turn "up" to point away from the Sun
+    const previousUp = worldUp.clone();
+    const away = playerPosition.clone().sub(sunPosition).normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(worldUp, away);
+    worldUp.applyQuaternion(new THREE.Quaternion().slerp(turn, nearSun)).normalize();
+    moveFrame.premultiply(new THREE.Quaternion().setFromUnitVectors(previousUp, worldUp)).normalize();
+  }
+  gravity.add(sunPull(playerPosition));
+  return altitude;
+};
+
+const planetProjectiles = updateProjectiles;
+updateProjectiles = function (delta) {
+  for (const p of projectiles) p.velocity.addScaledVector(sunPull(p.mesh.position), delta);
+  planetProjectiles(delta);
+};
+
+function respawn() {
+  playerPosition.set(0, PLAYER_SURFACE, 0);
+  velocity.set(0, 0, 0);
+  currentFace = FACE_DEFINITIONS[2];
+  worldUp.set(0, 1, 0);
+  moveFrame.identity();
+  viewFrame.identity();
+  isOrbital = false;
+  grounded = true;
+  patchKey = "";
+}
+
+const planetUpdate = update;
+update = function (delta) {
+  updateSun(delta);
+  planetUpdate(delta);
+  const offset = playerPosition.clone().sub(sunPosition);
+  if (Math.max(Math.abs(offset.x), Math.abs(offset.y), Math.abs(offset.z)) < SUN_HALF + 2) {
+    respawn();
+    showNotice("You burned up in the Sun.");
+  }
+};
+
+document.querySelector("#readout").insertAdjacentHTML("beforeend",
+  '<div class="readout-line"><span>Sun distance</span><strong id="sun-distance"></strong></div>' +
+  '<div class="readout-line"><span>Speed around Sun</span><strong id="sun-speed"></strong></div>');
+const planetReadout = updateReadout;
+updateReadout = function (altitude) {
+  planetReadout(altitude);
+  const distance = playerPosition.distanceTo(sunPosition);
+  if (distance < 6000) gravityValue.textContent = "Sun";
+  document.querySelector("#sun-distance").textContent = `${distance.toFixed(0)} blocks`;
+  document.querySelector("#sun-speed").textContent =
+    `${velocity.clone().sub(sunVelocity).length().toFixed(0)} blocks/s`;
+};
+
+// Press K to jump straight into a circular orbit around the Sun
+document.addEventListener("keydown", (event) => {
+  if (event.code !== "KeyK" || event.repeat || document.pointerLockElement !== canvas) return;
+  const radius = 6000;
+  const out = sunPosition.clone().negate().normalize();
+  const along = orbitNormal.clone().cross(out).normalize();
+  playerPosition.copy(sunPosition).addScaledVector(out, radius);
+  velocity.copy(along).multiplyScalar(Math.sqrt(SUN_GM / radius)).add(sunVelocity);
+  worldUp.copy(out);
+  moveFrame.setFromUnitVectors(cameraWorldUp, out);
+  viewFrame.copy(moveFrame);
+  isOrbital = true;
+  grounded = false;
+  showNotice("Orbiting the Sun.");
+});
+
+updateSun(0);
+// ===== END SUN =====
+    
+
 //function radialGravity(distance) {
 //  return SURFACE_GRAVITY * HALF_WORLD / Math.max(distance, HALF_WORLD);
 //}
@@ -345,6 +490,7 @@ function radialGravity(distance) {
 }
 
 
+    
     function hash3(x, y, z) {
       let hash = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(z | 0, 0xcb1ab31f);
       hash = Math.imul(hash ^ (hash >>> 13), 0x85ebca6b);
