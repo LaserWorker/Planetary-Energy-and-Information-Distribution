@@ -212,7 +212,7 @@
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
   <script>
 const PLANET_FILE_URL = "./planet.txt"; // Change to your planet file path
-const planetBlocks = new Map();         // "x,y,z" -> { type, actionUrl }
+const planetEntries = [];
 const blockTypeActions = new Map();       // typeIndex -> actionUrl
 
     const WORLD_SIZE = 500;
@@ -502,68 +502,92 @@ function ensureBlockType(name, color = 0x9aa5b4) {
 
 function parseTuple3(raw) {
   const parts = raw.trim().split(/[\s,]+/).map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) {
+  if (parts.length !== 3 || parts.some((value) => !Number.isInteger(value))) {
     throw new Error(`Invalid coordinate tuple: [${raw}]`);
   }
   return parts;
 }
 
 function parseLocationSets(rawLocations) {
-  const coords = [];
-  // Match [...] groups separated by commas
+  const locations = [];
   const groups = rawLocations.match(/\[[^\]]+\]/g) || [];
+  const remainder = rawLocations.replace(/\[[^\]]+\]/g, "").replace(/[\s,]/g, "");
+  if (groups.length === 0 || remainder) {
+    throw new Error(`Invalid location list: ${rawLocations}`);
+  }
+
   for (const group of groups) {
     const inner = group.slice(1, -1).trim();
     const rangeMatch = inner.match(/^(.+?)\s*(?:\.\.\.|…|\.\.)\s*(.+)$/);
+    let min;
+    let max;
     if (rangeMatch) {
-      const [x1, y1, z1] = parseTuple3(rangeMatch[1]);
-      const [x2, y2, z2] = parseTuple3(rangeMatch[2]);
-      const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
-      const minY = Math.min(y1, y2), maxY = Math.max(y1, y2);
-      const minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
-      for (let x = minX; x <= maxX; x += 1) {
-        for (let y = minY; y <= maxY; y += 1) {
-          for (let z = minZ; z <= maxZ; z += 1) {
-            coords.push([x, y, z]);
-          }
-        }
-      }
+      const start = parseTuple3(rangeMatch[1]);
+      const end = parseTuple3(rangeMatch[2]);
+      min = start.map((value, axis) => Math.min(value, end[axis]));
+      max = start.map((value, axis) => Math.max(value, end[axis]));
     } else {
-      coords.push(parseTuple3(inner));
+      min = parseTuple3(inner);
+      max = min.slice();
     }
+    locations.push({ min, max });
   }
-  return coords;
+  return locations;
 }
 
 function parsePlanetFile(text) {
-  planetBlocks.clear();
-  blockTypeActions.clear();
-
+  const entries = [];
+  const actions = new Map();
   const lines = text.split(/\r?\n/);
-  for (const rawLine of lines) {
+  for (let lineNumber = 0; lineNumber < lines.length; lineNumber += 1) {
+    const rawLine = lines[lineNumber];
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
 
     const parts = line.split(";").map((s) => s.trim());
-    if (parts.length < 3) continue;
+    if (parts.length !== 3) {
+      throw new Error(`Invalid planet.txt line ${lineNumber + 1}: expected three semicolon-separated fields.`);
+    }
 
     const [typeName, actionUrlRaw, locationsRaw] = parts;
+    if (!typeName) throw new Error(`Invalid planet.txt line ${lineNumber + 1}: missing block type.`);
     const type = ensureBlockType(typeName);
     const actionUrl = (!actionUrlRaw || actionUrlRaw === "none" || actionUrlRaw === "-")
       ? null
       : actionUrlRaw;
 
-    if (actionUrl) blockTypeActions.set(type, actionUrl);
+    if (actionUrl) actions.set(type, actionUrl);
 
-    const locations = parseLocationSets(locationsRaw);
-    for (const [x, y, z] of locations) {
-      planetBlocks.set(cellKey(x, y, z), { type, actionUrl });
+    try {
+      for (const location of parseLocationSets(locationsRaw)) {
+        entries.push({ ...location, type, actionUrl });
+      }
+    } catch (error) {
+      throw new Error(`Invalid planet.txt line ${lineNumber + 1}: ${error.message}`, { cause: error });
     }
   }
+
+  planetEntries.splice(0, planetEntries.length, ...entries);
+  blockTypeActions.clear();
+  for (const [type, actionUrl] of actions) blockTypeActions.set(type, actionUrl);
+}
+
+function planetBlockAt(x, y, z) {
+  for (let index = planetEntries.length - 1; index >= 0; index -= 1) {
+    const entry = planetEntries[index];
+    if (
+      x >= entry.min[0] && x <= entry.max[0] &&
+      y >= entry.min[1] && y <= entry.max[1] &&
+      z >= entry.min[2] && z <= entry.max[2]
+    ) {
+      return entry;
+    }
+  }
+  return null;
 }
 
 async function triggerBlockAction(coordinates, type) {
-  const entry = planetBlocks.get(cellKey(coordinates[0], coordinates[1], coordinates[2]));
+  const entry = planetBlockAt(...coordinates);
   const actionUrl = entry?.actionUrl ?? blockTypeActions.get(type) ?? null;
   if (!actionUrl) return;
 
@@ -625,7 +649,8 @@ function radialGravity(distance) {
         for (let column = 0; column < WORLD_SIZE; column += 1) {
           point[face.uAxis] = column - HALF_WORLD;
           point[face.vAxis] = row - HALF_WORLD;
-          const color = BASE_COLORS[proceduralBlockType(point[0], point[1], point[2])];
+          const entry = planetBlockAt(...point);
+          const color = BASE_COLORS[entry?.type ?? proceduralBlockType(point[0], point[1], point[2])];
           const offset = (row * WORLD_SIZE + column) * 4;
           image.data[offset] = (color >> 16) & 0xff;
           image.data[offset + 1] = (color >> 8) & 0xff;
@@ -777,7 +802,8 @@ function blockTypeAt(x, y, z) {
   if (edits.placed.has(key)) return edits.placed.get(key);
   if (edits.removed.has(key)) return -1;
   if (x < -HALF_WORLD || x >= HALF_WORLD || y < -HALF_WORLD || y >= HALF_WORLD || z < -HALF_WORLD || z >= HALF_WORLD) return -1;
-  if (planetBlocks.has(key)) return planetBlocks.get(key).type;
+  const planetBlock = planetBlockAt(x, y, z);
+  if (planetBlock) return planetBlock.type;
   return proceduralBlockType(x, y, z);
 }
 // --- New from :
@@ -900,11 +926,11 @@ function rebuildPlanetTextures() {
 
 async function loadPlanetFile(url = PLANET_FILE_URL) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`Failed to load planet file: ${response.status}`);
+  if (!response.ok) throw new Error(`Failed to load ${url}: HTTP ${response.status}`);
   const text = await response.text();
   parsePlanetFile(text);
   rebuildPlanetTextures();
-  showNotice(`Loaded planet (${planetBlocks.size} custom blocks).`);
+  showNotice(`Loaded planet (${planetEntries.length} custom regions).`);
 }
 ///--End Load functions
 
@@ -1110,7 +1136,6 @@ const moveRight = moveForward.clone().cross(worldUp).normalize();
 const steps = Math.max(1, Math.ceil(velocity.length() * delta / 0.4));
 for (let i = 0; i < steps; i += 1) {
   playerPosition.addScaledVector(velocity, delta / steps);
-loadPlanetFile(url = PLANET_FILE_URL);
   resolveBlockGrounding();
 }
  //     
@@ -1206,6 +1231,10 @@ loadPlanetFile(url = PLANET_FILE_URL);
     updateGravityMode();
     buildSurfacePatch();
     updateCamera();
+    loadPlanetFile().catch((error) => {
+      console.error("Failed to load planet.txt:", error);
+      showNotice("Could not load planet.txt. See the browser console for details.");
+    });
 
     function animate(now) {
       const delta = Math.min((now - previousTime) / 1000, 0.04);
