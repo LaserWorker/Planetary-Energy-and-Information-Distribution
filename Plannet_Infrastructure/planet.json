@@ -62,7 +62,7 @@
       "id": 6,
       "name": "Lava",
       "module": "./blocks/lava.js",
-      "defaultColor": 15036452,
+      "defaultColor": 15100452,
       "startInventory": 0
     }
   ]
