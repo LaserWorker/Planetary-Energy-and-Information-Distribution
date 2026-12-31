@@ -238,14 +238,15 @@
     { axis: 2, sign: -1, label: "-Z", uAxis: 0, vAxis: 1 },
   ];
 
-  let chunkSize = 32;
+  let chunkSize = 64;
   let chunkUrlTemplate = "./chunks/{cx}_{cy}_{cz}.bin";
+  let availableChunks = null;
   let palette = []; // id -> { id, name, color, texture, material, mod, inventory, immovable, unlimited, projectile }
   let bedrockId = -1;
   let velocityId = -1;
 
   const chunkCache = new Map();   // "cx,cy,cz" -> Uint16Array | null
-  const chunkLoading = new Set(); // "cx,cy,cz"
+  const chunkLoading = new Map(); // "cx,cy,cz" -> Promise<Uint16Array | null>
   const faceTextures = new Map();
   const textureLoader = new THREE.TextureLoader();
 
@@ -518,8 +519,9 @@ updateSun(0);
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Failed to load ${url}: HTTP ${res.status}`);
     const manifest = await res.json();
-    chunkSize = manifest.chunkSize ?? 32;
+    chunkSize = manifest.chunkSize ?? 64;
     if (manifest.chunkUrlTemplate) chunkUrlTemplate = manifest.chunkUrlTemplate;
+    availableChunks = manifest.chunks ?? null;
 
     const entries = [...(manifest.palette ?? [])].sort((a, b) => a.id - b.id);
     palette = await Promise.all(entries.map(async (entry) => {
@@ -553,6 +555,7 @@ updateSun(0);
     velocityId = palette.find((b) => b.projectile)?.id ?? 0;
     if (bedrockId >= 0 && palette[bedrockId]) bedrockCore.material = palette[bedrockId].material;
     selectedBlock = Math.min(velocityId, Math.max(0, palette.length - 1));
+    await loadSurfaceChunks();
     rebuildFaceTextures();
     updateHotbar();
   }
@@ -593,23 +596,54 @@ updateSun(0);
 
   function requestChunk(cx, cy, cz) {
     const key = `${cx},${cy},${cz}`;
-    if (chunkCache.has(key) || chunkLoading.has(key)) return;
-    chunkLoading.add(key);
+    if (chunkCache.has(key)) return Promise.resolve(chunkCache.get(key));
+    if (chunkLoading.has(key)) return chunkLoading.get(key);
     const url = chunkUrlTemplate
       .replace("{cx}", String(cx))
       .replace("{cy}", String(cy))
       .replace("{cz}", String(cz));
-    fetch(url)
+    const loading = fetch(url)
       .then(async (res) => {
-        if (!res.ok) return null;
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`Failed to load ${url}: HTTP ${res.status}`);
         return decodeChunk(await res.arrayBuffer());
       })
-      .catch(() => null)
+      .catch((err) => {
+        console.error(err);
+        return null;
+      })
       .then((ids) => {
         chunkCache.set(key, ids);
         patchKey = "";
+        return ids;
       })
       .finally(() => chunkLoading.delete(key));
+    chunkLoading.set(key, loading);
+    return loading;
+  }
+
+  async function loadSurfaceChunks() {
+    const lastChunk = Math.floor((WORLD_SIZE - 1) / chunkSize);
+    const coordinates = new Set();
+    if (availableChunks) {
+      for (const [cx, cy, cz] of availableChunks) {
+        if (cx === 0 || cx === lastChunk || cy === 0 || cy === lastChunk || cz === 0 || cz === lastChunk) {
+          coordinates.add(`${cx},${cy},${cz}`);
+        }
+      }
+    } else {
+      for (let a = 0; a <= lastChunk; a += 1) {
+        for (let b = 0; b <= lastChunk; b += 1) {
+          coordinates.add(`0,${a},${b}`);
+          coordinates.add(`${lastChunk},${a},${b}`);
+          coordinates.add(`${a},0,${b}`);
+          coordinates.add(`${a},${lastChunk},${b}`);
+          coordinates.add(`${a},${b},0`);
+          coordinates.add(`${a},${b},${lastChunk}`);
+        }
+      }
+    }
+    await Promise.all([...coordinates].map((key) => requestChunk(...key.split(",").map(Number))));
   }
 
   function isCoreBlock(x, y, z) {
