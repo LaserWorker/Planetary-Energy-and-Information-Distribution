@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "chunkSize": 32,
+  "bounds": {
+    "min": [
+      -250,
+      -250,
+      -250
+    ],
+    "max": [
+      249,
+      249,
+      249
+    ]
+  },
+  "chunkUrlTemplate": "./chunks/{cx}_{cy}_{cz}.bin",
+  "palette": [
+    {
+      "id": 0,
+      "name": "Air",
+      "defaultColor": 1053982,
+      "startInventory": 0
+    },
+    {
+      "id": 1,
+      "name": "Water",
+      "module": "./blocks/water.js",
+      "defaultColor": 2665149,
+      "startInventory": 0
+    },
+    {
+      "id": 2,
+      "name": "Stone",
+      "module": "./blocks/stone.js",
+      "defaultColor": 7897484,
+      "startInventory": 0
+    },
+    {
+      "id": 3,
+      "name": "Dirt",
+      "module": "./blocks/dirt.js",
+      "defaultColor": 9597003,
+      "startInventory": 0
+    },
+    {
+      "id": 4,
+      "name": "Bedrock",
+      "module": "./blocks/bedrock.js",
+      "defaultColor": 3422532,
+      "immovable": true,
+      "unlimited": true
+    },
+    {
+      "id": 5,
+      "name": "Velocity",
+      "module": "./blocks/velocity.js",
+      "defaultColor": 11164908,
+      "projectile": true,
+      "startInventory": 80
+    }
+  ]
+}
