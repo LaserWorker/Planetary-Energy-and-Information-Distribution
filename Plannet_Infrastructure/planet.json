@@ -57,6 +57,13 @@
       "defaultColor": 11164908,
       "projectile": true,
       "startInventory": 80
+    },
+    {
+      "id": 6,
+      "name": "Lava",
+      "module": "./blocks/lava.js",
+      "defaultColor": 15036452,
+      "startInventory": 0
     }
   ]
 }
