@@ -1,0 +1,1053 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151e">
+  <title>Block Planet</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      background: #10151e;
+      color: #eef2f8;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+
+    body { background: #10151e; }
+
+    #game { position: fixed; inset: 0; display: block; width: 100%; height: 100%; }
+
+    .panel {
+      position: fixed;
+      z-index: 2;
+      border: 1px solid #ffffff20;
+      border-radius: 10px;
+      background: #111722d9;
+      box-shadow: 0 8px 28px #0005;
+      backdrop-filter: blur(10px);
+    }
+
+    #title {
+      top: 18px;
+      left: 18px;
+      padding: 11px 14px;
+      font-size: 12px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    #title strong { display: block; font-size: 16px; letter-spacing: .06em; }
+
+    #readout {
+      top: 18px;
+      right: 18px;
+      min-width: 205px;
+      padding: 12px 14px;
+      font-size: 12px;
+      line-height: 1.8;
+      color: #c7d0df;
+    }
+
+    .readout-line { display: flex; justify-content: space-between; gap: 18px; }
+    .readout-line strong { color: #fff; font-weight: 600; }
+
+    #crosshair {
+      position: fixed;
+      z-index: 1;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      top: 8px;
+      left: 2px;
+      width: 14px;
+      height: 2px;
+      border-radius: 2px;
+      background: #fff;
+      box-shadow: 0 0 4px #000;
+    }
+
+    #crosshair::after { transform: rotate(90deg); }
+
+    #hotbar {
+      bottom: 18px;
+      left: 50%;
+      display: flex;
+      gap: 6px;
+      padding: 7px;
+      transform: translateX(-50%);
+    }
+
+    .slot {
+      width: 92px;
+      padding: 8px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: #ffffff0b;
+      color: #c7d0df;
+      text-align: left;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .slot.selected { border-color: #e9edf5; background: #ffffff19; color: #fff; }
+    .slot-top { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+    .swatch { width: 12px; height: 12px; border-radius: 3px; }
+    .slot-count { display: block; margin: 6px 0 0 19px; color: #aab6c8; font-size: 11px; }
+
+    #help {
+      bottom: 24px;
+      left: 18px;
+      padding: 10px 12px;
+      color: #bac5d4;
+      font-size: 11px;
+      line-height: 1.75;
+    }
+
+    #help b { color: #fff; font-weight: 600; }
+
+    #notice {
+      position: fixed;
+      z-index: 3;
+      top: 82px;
+      left: 50%;
+      padding: 8px 13px;
+      border-radius: 7px;
+      background: #111722d9;
+      color: #fff;
+      font-size: 12px;
+      opacity: 0;
+      transform: translate(-50%, -5px);
+      transition: opacity .16s ease, transform .16s ease;
+      pointer-events: none;
+    }
+
+    #notice.visible { opacity: 1; transform: translate(-50%, 0); }
+
+    #start-screen {
+      position: fixed;
+      z-index: 5;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: #0b1018b8;
+    }
+
+    #start-card {
+      width: min(440px, 100%);
+      padding: 28px;
+      border: 1px solid #ffffff24;
+      border-radius: 14px;
+      background: #141b27;
+      box-shadow: 0 20px 60px #0008;
+    }
+
+    #start-card .eyebrow { color: #ba8aff; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; }
+    #start-card h1 { margin: 8px 0; font-size: 28px; }
+    #start-card p { margin: 0 0 20px; color: #bdc7d6; font-size: 14px; line-height: 1.6; }
+
+    #start-button {
+      width: 100%;
+      padding: 12px;
+      border: 0;
+      border-radius: 7px;
+      background: #9b68ea;
+      color: #fff;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    #start-button:hover { background: #aa7bf1; }
+
+    @media (max-width: 680px) {
+      #readout { top: 82px; left: 18px; right: auto; }
+      #help { display: none; }
+      #hotbar { bottom: 10px; width: calc(100% - 20px); justify-content: center; gap: 3px; padding: 5px; }
+      .slot { width: auto; flex: 1; padding: 7px 4px; }
+      .slot-top { justify-content: center; gap: 4px; font-size: 9px; }
+      .slot-count { margin-left: 0; text-align: center; }
+      #title { top: 10px; left: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" aria-label="Block Planet WebGL game"></canvas>
+  <div id="title" class="panel"><strong>Block Planet</strong>WebGL prototype</div>
+  <div id="readout" class="panel" aria-live="polite">
+    <div class="readout-line"><span>Gravity</span><strong id="gravity-value">+Y face</strong></div>
+    <div class="readout-line"><span>Altitude</span><strong id="altitude-value">0 blocks</strong></div>
+    <div class="readout-line"><span>Velocity</span><strong id="speed-value">0.0 blocks/s</strong></div>
+  </div>
+  <div id="crosshair" aria-hidden="true"></div>
+  <div id="hotbar" class="panel" aria-label="Block inventory"></div>
+  <div id="help" class="panel">
+    <b>WASD</b> move &nbsp; <b>Space</b> jump &nbsp; <b>Mouse</b> look<br>
+    <b>Left click</b> mine &nbsp; <b>Right click</b> place / boost while airborne<br>
+    <b>Q</b> throw Velocity block &nbsp; <b>Esc</b> pause
+  </div>
+  <div id="notice" role="status"></div>
+  <div id="start-screen">
+    <div id="start-card">
+      <div class="eyebrow">A small block-world experiment</div>
+      <h1>Block Planet</h1>
+      <p>Explore a 500-block cube planet, mine its surface, and use Velocity blocks to launch yourself in the opposite direction.</p>
+      <button id="start-button" type="button">Enter the planet</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script type="module">
+  const PLANET_MANIFEST_URL = "./planet.json";
+  const WORLD_SIZE = 500;
+  const HALF_WORLD = WORLD_SIZE / 2;
+  const PLAYER_SURFACE = HALF_WORLD + 0.02;
+  const ORBIT_ALTITUDE = 700;
+  const SURFACE_GRAVITY = 9.8;
+  const ESCAPE_SPEED = Math.sqrt(2 * SURFACE_GRAVITY * HALF_WORLD);
+  const VELOCITY_THROW_SPEED = ESCAPE_SPEED / 10;
+  const PLAYER_RECOIL_SPEED = VELOCITY_THROW_SPEED * 8;
+  const PATCH_RADIUS = 36;
+  const VISIBLE_DEPTH = 32;
+  const FACE_SWITCH_HYSTERESIS = 0.2;
+  const BLOCK_SIZE = 1;
+  const INTERACTION_RANGE = 5;
+  const CAMERA_DISTANCE = 7;
+  const ORBIT_PULL = 20;
+
+  const FACE_DEFINITIONS = [
+    { axis: 0, sign: 1, label: "+X", uAxis: 2, vAxis: 1 },
+    { axis: 0, sign: -1, label: "-X", uAxis: 2, vAxis: 1 },
+    { axis: 1, sign: 1, label: "+Y", uAxis: 0, vAxis: 2 },
+    { axis: 1, sign: -1, label: "-Y", uAxis: 0, vAxis: 2 },
+    { axis: 2, sign: 1, label: "+Z", uAxis: 0, vAxis: 1 },
+    { axis: 2, sign: -1, label: "-Z", uAxis: 0, vAxis: 1 },
+  ];
+
+  let chunkSize = 32;
+  let chunkUrlTemplate = "./chunks/{cx}_{cy}_{cz}.bin";
+  let palette = []; // id -> { id, name, color, texture, material, mod, inventory, immovable, unlimited, projectile }
+  let bedrockId = -1;
+  let velocityId = -1;
+
+  const chunkCache = new Map();   // "cx,cy,cz" -> Uint16Array | null
+  const chunkLoading = new Set(); // "cx,cy,cz"
+  const faceTextures = new Map();
+  const textureLoader = new THREE.TextureLoader();
+
+  const canvas = document.querySelector("#game");
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x10151e);
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 4000);
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = CAMERA_DISTANCE + INTERACTION_RANGE + 1;
+  const pointer = new THREE.Vector2(0, 0);
+  const cameraWorldUp = new THREE.Vector3(0, 1, 0);
+
+  const planet = new THREE.Mesh(
+    new THREE.BoxGeometry(WORLD_SIZE, WORLD_SIZE, WORLD_SIZE),
+    FACE_DEFINITIONS.map(() => new THREE.MeshBasicMaterial({ color: 0x10151e, toneMapped: false, transparent: true })),
+  );
+  planet.name = "Chunked 500-block planet";
+  scene.add(planet);
+
+  const bedrockCore = new THREE.Mesh(
+    new THREE.BoxGeometry(10, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0x343944, toneMapped: false }),
+  );
+  bedrockCore.name = "Immovable 10x10x10 bedrock core";
+  scene.add(bedrockCore);
+
+  const blockGeometry = new THREE.BoxGeometry(BLOCK_SIZE, BLOCK_SIZE, BLOCK_SIZE);
+  const worldBlocks = new THREE.Group();
+  worldBlocks.name = "Nearby surface voxels";
+  scene.add(worldBlocks);
+
+  const player = new THREE.Group();
+  const avatar = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.35, 0.75, 4, 8),
+    new THREE.MeshBasicMaterial({ color: 0xe8edf6, toneMapped: false }),
+  );
+  avatar.position.y = 0.725;
+  player.add(avatar);
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.16, 0.12),
+    new THREE.MeshBasicMaterial({ color: 0x54c6d4, toneMapped: false }),
+  );
+  visor.position.set(0, 1.05, -0.28);
+  player.add(visor);
+  scene.add(player);
+
+  let selectedBlock = 0;
+  const edits = { removed: new Set(), placed: new Map() };
+  const projectiles = [];
+  const keys = new Set();
+  const velocity = new THREE.Vector3();
+  const playerPosition = new THREE.Vector3(0, PLAYER_SURFACE, 0);
+  const worldUp = new THREE.Vector3(0, 1, 0);
+  const gravity = new THREE.Vector3();
+  const forwardReference = new THREE.Vector3(0, 0, -1);
+  const cameraForward = new THREE.Vector3();
+  const cameraRight = new THREE.Vector3();
+  const movement = new THREE.Vector3();
+  const moveFrame = new THREE.Quaternion();
+  const viewFrame = new THREE.Quaternion();
+  let currentFace = FACE_DEFINITIONS[2];
+  let isOrbital = false;
+  let yaw = 0;
+  let pitch = 0.22;
+  let grounded = true;
+  let jumpQueued = false;
+  let patchKey = "";
+  let noticeTimer = 0;
+  let previousTime = performance.now();
+
+  const hotbar = document.querySelector("#hotbar");
+  const gravityValue = document.querySelector("#gravity-value");
+  const altitudeValue = document.querySelector("#altitude-value");
+  const speedValue = document.querySelector("#speed-value");
+  const startScreen = document.querySelector("#start-screen");
+  const notice = document.querySelector("#notice");
+
+
+// ===== SUN =====
+// Paste inside your <script>, directly ABOVE the final lines:
+//     updateHotbar();
+//     updateGravityMode();
+//
+// The planet stays at (0,0,0) and the Sun circles it. This is the same motion as the
+// planet orbiting the Sun, seen from the planet, so your block code keeps working.
+
+const SUN_HALF = 1800;                                // the Sun is a 3600-block cube
+const SUN_SURFACE_GRAVITY = 274;                      // real Sun: 274 m/s² (1 block = 1 m)
+const SUN_GM = SUN_SURFACE_GRAVITY * SUN_HALF ** 2;
+const SUN_DISTANCE = 20000;
+const YEAR_RATE = Math.sqrt(SUN_GM / SUN_DISTANCE ** 3); // Kepler: one year is about 10 minutes
+const ORBIT_TILT = -0.4;
+const orbitA = new THREE.Vector3(1, 0, 0);
+const orbitB = new THREE.Vector3(0, Math.sin(ORBIT_TILT), Math.cos(ORBIT_TILT));
+const orbitNormal = orbitA.clone().cross(orbitB).normalize();
+const sunPosition = new THREE.Vector3();
+const sunVelocity = new THREE.Vector3();
+let yearAngle = -Math.PI / 2;
+
+const sunCanvas = document.createElement("canvas");
+sunCanvas.width = sunCanvas.height = 48;
+const sunPaint = sunCanvas.getContext("2d");
+for (let x = 0; x < 48; x += 1) {
+  for (let y = 0; y < 48; y += 1) {
+    sunPaint.fillStyle = ["#ffd23f", "#ffb627", "#ff9a1f", "#ffe577"][Math.floor(Math.random() * 4)];
+    sunPaint.fillRect(x, y, 1, 1);
+  }
+}
+const sunTexture = new THREE.CanvasTexture(sunCanvas);
+sunTexture.colorSpace = THREE.SRGBColorSpace;
+sunTexture.magFilter = THREE.NearestFilter;
+const sun = new THREE.Mesh(
+  new THREE.BoxGeometry(SUN_HALF * 2, SUN_HALF * 2, SUN_HALF * 2),
+  new THREE.MeshBasicMaterial({ map: sunTexture, toneMapped: false }),
+);
+sun.add(new THREE.Mesh(
+  new THREE.BoxGeometry(SUN_HALF * 2.3, SUN_HALF * 2.3, SUN_HALF * 2.3),
+  new THREE.MeshBasicMaterial({ color: 0xff9a1f, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }),
+));
+scene.add(sun);
+camera.near = 0.3;
+camera.far = 80000;
+camera.updateProjectionMatrix();
+
+function updateSun(delta) {
+  yearAngle += YEAR_RATE * delta;
+  const c = Math.cos(yearAngle);
+  const s = Math.sin(yearAngle);
+  sunPosition.copy(orbitA).multiplyScalar(c).addScaledVector(orbitB, s).multiplyScalar(SUN_DISTANCE);
+  sunVelocity.copy(orbitA).multiplyScalar(-s).addScaledVector(orbitB, c).multiplyScalar(SUN_DISTANCE * YEAR_RATE);
+  sun.position.copy(sunPosition);
+}
+
+// Inverse-square pull on an object, minus the pull on the planet itself
+// (we are watching from the planet, which is also falling around the Sun).
+function sunPull(position) {
+  const toSun = sunPosition.clone().sub(position);
+  const distance = Math.max(toSun.length(), SUN_HALF);
+  const onObject = toSun.normalize().multiplyScalar(SUN_GM / distance ** 2);
+  const onPlanet = sunPosition.clone().normalize().multiplyScalar(SUN_GM / SUN_DISTANCE ** 2);
+  return onObject.sub(onPlanet);
+}
+
+const planetGravityMode = updateGravityMode;
+updateGravityMode = function () {
+  const altitude = planetGravityMode();
+  const distance = playerPosition.distanceTo(sunPosition);
+  const nearSun = 1 - THREE.MathUtils.smoothstep(distance, 4500, 8000);
+  if (nearSun > 0) {
+    // Turn "up" to point away from the Sun
+    const previousUp = worldUp.clone();
+    const away = playerPosition.clone().sub(sunPosition).normalize();
+    const turn = new THREE.Quaternion().setFromUnitVectors(worldUp, away);
+    worldUp.applyQuaternion(new THREE.Quaternion().slerp(turn, nearSun)).normalize();
+    moveFrame.premultiply(new THREE.Quaternion().setFromUnitVectors(previousUp, worldUp)).normalize();
+  }
+  gravity.add(sunPull(playerPosition));
+  return altitude;
+};
+
+const planetProjectiles = updateProjectiles;
+updateProjectiles = function (delta) {
+  for (const p of projectiles) p.velocity.addScaledVector(sunPull(p.mesh.position), delta);
+  planetProjectiles(delta);
+};
+
+function respawn() {
+  playerPosition.set(0, PLAYER_SURFACE, 0);
+  velocity.set(0, 0, 0);
+  currentFace = FACE_DEFINITIONS[2];
+  worldUp.set(0, 1, 0);
+  moveFrame.identity();
+  viewFrame.identity();
+  isOrbital = false;
+  grounded = true;
+  patchKey = "";
+}
+
+const planetUpdate = update;
+update = function (delta) {
+  updateSun(delta);
+  planetUpdate(delta);
+  const offset = playerPosition.clone().sub(sunPosition);
+  if (Math.max(Math.abs(offset.x), Math.abs(offset.y), Math.abs(offset.z)) < SUN_HALF + 2) {
+    respawn();
+    showNotice("You burned up in the Sun.");
+  }
+};
+
+document.querySelector("#readout").insertAdjacentHTML("beforeend",
+  '<div class="readout-line"><span>Sun distance</span><strong id="sun-distance"></strong></div>' +
+  '<div class="readout-line"><span>Speed around Sun</span><strong id="sun-speed"></strong></div>');
+const planetReadout = updateReadout;
+updateReadout = function (altitude) {
+  planetReadout(altitude);
+  const distance = playerPosition.distanceTo(sunPosition);
+  if (distance < 6000) gravityValue.textContent = "Sun";
+  document.querySelector("#sun-distance").textContent = `${distance.toFixed(0)} blocks`;
+  document.querySelector("#sun-speed").textContent =
+    `${velocity.clone().sub(sunVelocity).length().toFixed(0)} blocks/s`;
+};
+
+// Press K to jump straight into a circular orbit around the Sun
+document.addEventListener("keydown", (event) => {
+  if (event.code !== "KeyK" || event.repeat || document.pointerLockElement !== canvas) return;
+  const radius = 6000;
+  const out = sunPosition.clone().negate().normalize();
+  const along = orbitNormal.clone().cross(out).normalize();
+  playerPosition.copy(sunPosition).addScaledVector(out, radius);
+  velocity.copy(along).multiplyScalar(Math.sqrt(SUN_GM / radius)).add(sunVelocity);
+  worldUp.copy(out);
+  moveFrame.setFromUnitVectors(cameraWorldUp, out);
+  viewFrame.copy(moveFrame);
+  isOrbital = true;
+  grounded = false;
+  showNotice("Orbiting the Sun.");
+});
+
+updateSun(0);
+// ===== END SUN =====
+
+
+  function cellKey(x, y, z) {
+    return `${x},${y},${z}`;
+  }
+
+  function showNotice(message) {
+    notice.textContent = message;
+    notice.classList.add("visible");
+    window.clearTimeout(noticeTimer);
+    noticeTimer = window.setTimeout(() => notice.classList.remove("visible"), 1700);
+  }
+
+  function loadTexture(url) {
+    return new Promise((resolve) => {
+      if (!url || url === "none" || url === "-") return resolve(null);
+      textureLoader.load(
+        url,
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.magFilter = THREE.NearestFilter;
+          tex.minFilter = THREE.NearestFilter;
+          tex.generateMipmaps = false;
+          tex.needsUpdate = true;
+          resolve(tex);
+        },
+        undefined,
+        () => resolve(null),
+      );
+    });
+  }
+
+  function sampleTextureColor(tex, fallback) {
+    const img = tex?.image;
+    if (!img) return fallback;
+    const c = document.createElement("canvas");
+    c.width = c.height = 1;
+    const ctx = c.getContext("2d");
+    ctx.drawImage(img, 0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return (r << 16) | (g << 8) | b;
+  }
+
+  async function loadPlanetManifest(url = PLANET_MANIFEST_URL) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to load ${url}: HTTP ${res.status}`);
+    const manifest = await res.json();
+    chunkSize = manifest.chunkSize ?? 32;
+    if (manifest.chunkUrlTemplate) chunkUrlTemplate = manifest.chunkUrlTemplate;
+
+    const entries = [...(manifest.palette ?? [])].sort((a, b) => a.id - b.id);
+    palette = await Promise.all(entries.map(async (entry) => {
+      const mod = entry.module ? (await import(new URL(entry.module, window.location.href).href)).default ?? {} : {};
+      const texture = await loadTexture(entry.texture);
+      const fallbackColor = mod.defaultColor ?? entry.defaultColor ?? 0x9aa5b4;
+      const color = sampleTextureColor(texture, fallbackColor);
+      const material = mod.createMaterial
+        ? mod.createMaterial(texture, entry)
+        : new THREE.MeshBasicMaterial({
+            color: texture ? 0xffffff : fallbackColor,
+            map: texture,
+            toneMapped: false,
+            transparent: true,
+          });
+      return {
+        id: entry.id,
+        name: mod.name ?? entry.name ?? `Block ${entry.id}`,
+        color,
+        texture,
+        material,
+        mod,
+        immovable: Boolean(mod.immovable ?? entry.immovable),
+        unlimited: Boolean(mod.unlimited ?? entry.unlimited),
+        projectile: Boolean(mod.projectile ?? entry.projectile),
+        inventory: (mod.unlimited ?? entry.unlimited) ? Infinity : (entry.startInventory ?? 0),
+      };
+    }));
+
+    bedrockId = palette.find((b) => b.immovable)?.id ?? -1;
+    velocityId = palette.find((b) => b.projectile)?.id ?? 0;
+    if (bedrockId >= 0 && palette[bedrockId]) bedrockCore.material = palette[bedrockId].material;
+    selectedBlock = Math.min(velocityId, Math.max(0, palette.length - 1));
+    rebuildFaceTextures();
+    updateHotbar();
+  }
+
+  function worldToChunk(x, y, z) {
+    const cx = Math.floor((x + HALF_WORLD) / chunkSize);
+    const cy = Math.floor((y + HALF_WORLD) / chunkSize);
+    const cz = Math.floor((z + HALF_WORLD) / chunkSize);
+    const lx = (x + HALF_WORLD) - cx * chunkSize;
+    const ly = (y + HALF_WORLD) - cy * chunkSize;
+    const lz = (z + HALF_WORLD) - cz * chunkSize;
+    return { cx, cy, cz, index: (lz * chunkSize + ly) * chunkSize + lx, key: `${cx},${cy},${cz}` };
+  }
+
+  // Binary chunk: [4-byte "PLNC"][1-byte ver][1-byte flags: 0=raw u16, 1=RLE (u16 id, u16 len)][2-byte count]
+  function decodeChunk(buffer) {
+    const view = new DataView(buffer);
+    const total = chunkSize ** 3;
+    const out = new Uint16Array(total);
+    if (buffer.byteLength < 8) return out;
+    const flags = view.getUint8(5);
+    const count = view.getUint16(6, true);
+    let offset = 8;
+    if (flags === 0) {
+      out.set(new Uint16Array(buffer, offset, Math.min(total, count || total)));
+    } else if (flags === 1) {
+      let cursor = 0;
+      for (let i = 0; i < count && offset + 4 <= buffer.byteLength && cursor < total; i += 1) {
+        const id = view.getUint16(offset, true);
+        const run = view.getUint16(offset + 2, true);
+        offset += 4;
+        out.fill(id, cursor, Math.min(total, cursor + run));
+        cursor += run;
+      }
+    }
+    return out;
+  }
+
+  function requestChunk(cx, cy, cz) {
+    const key = `${cx},${cy},${cz}`;
+    if (chunkCache.has(key) || chunkLoading.has(key)) return;
+    chunkLoading.add(key);
+    const url = chunkUrlTemplate
+      .replace("{cx}", String(cx))
+      .replace("{cy}", String(cy))
+      .replace("{cz}", String(cz));
+    fetch(url)
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return decodeChunk(await res.arrayBuffer());
+      })
+      .catch(() => null)
+      .then((ids) => {
+        chunkCache.set(key, ids);
+        patchKey = "";
+      })
+      .finally(() => chunkLoading.delete(key));
+  }
+
+  function isCoreBlock(x, y, z) {
+    return x >= -5 && x <= 4 && y >= -5 && y <= 4 && z >= -5 && z <= 4;
+  }
+
+  function blockTypeAt(x, y, z) {
+    const key = cellKey(x, y, z);
+    if (edits.placed.has(key)) return edits.placed.get(key);
+    if (edits.removed.has(key)) return -1;
+    if (x < -HALF_WORLD || x >= HALF_WORLD || y < -HALF_WORLD || y >= HALF_WORLD || z < -HALF_WORLD || z >= HALF_WORLD) return -1;
+    if (isCoreBlock(x, y, z)) return bedrockId;
+
+    const { cx, cy, cz, index, key: cKey } = worldToChunk(x, y, z);
+    if (!chunkCache.has(cKey)) {
+      requestChunk(cx, cy, cz);
+      return -1;
+    }
+    const chunk = chunkCache.get(cKey);
+    if (!chunk) return -1;
+    const id = chunk[index];
+    return id === 0 ? -1 : id;
+  }
+
+  function makeFaceTexture(face) {
+    const textureCanvas = document.createElement("canvas");
+    textureCanvas.width = WORLD_SIZE;
+    textureCanvas.height = WORLD_SIZE;
+    const context = textureCanvas.getContext("2d", { alpha: true });
+    const image = context.createImageData(WORLD_SIZE, WORLD_SIZE);
+    const point = [0, 0, 0];
+    point[face.axis] = face.sign > 0 ? HALF_WORLD - 1 : -HALF_WORLD;
+    for (let row = 0; row < WORLD_SIZE; row += 1) {
+      for (let column = 0; column < WORLD_SIZE; column += 1) {
+        point[face.uAxis] = column - HALF_WORLD;
+        point[face.vAxis] = row - HALF_WORLD;
+        const type = blockTypeAt(point[0], point[1], point[2]);
+        const offset = (row * WORLD_SIZE + column) * 4;
+        if (type >= 0 && palette[type]) {
+          const color = palette[type].color;
+          image.data[offset] = (color >> 16) & 0xff;
+          image.data[offset + 1] = (color >> 8) & 0xff;
+          image.data[offset + 2] = color & 0xff;
+          image.data[offset + 3] = 255;
+        }
+      }
+    }
+    context.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(textureCanvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    faceTextures.set(face.label, { canvas: textureCanvas, context, texture, face });
+    return texture;
+  }
+
+  function rebuildFaceTextures() {
+    for (const record of faceTextures.values()) record.texture.dispose();
+    faceTextures.clear();
+    planet.material = FACE_DEFINITIONS.map((face) => new THREE.MeshBasicMaterial({
+      map: makeFaceTexture(face),
+      toneMapped: false,
+      transparent: true,
+    }));
+  }
+
+  function updateFaceTexture(coordinates, type) {
+    const color = type === null ? null : palette[type]?.color ?? null;
+    for (const face of FACE_DEFINITIONS) {
+      const surfaceCoordinate = face.sign > 0 ? HALF_WORLD - 1 : -HALF_WORLD;
+      if (coordinates[face.axis] !== surfaceCoordinate) continue;
+      const record = faceTextures.get(face.label);
+      if (!record) continue;
+      const u = coordinates[face.uAxis];
+      const v = coordinates[face.vAxis];
+      const column = (face.label === "+X" || face.label === "-Z") ? HALF_WORLD - 1 - u : u + HALF_WORLD;
+      const row = face.label === "+Y" ? v + HALF_WORLD : HALF_WORLD - 1 - v;
+      if (column < 0 || column >= WORLD_SIZE || row < 0 || row >= WORLD_SIZE) continue;
+      if (color === null) record.context.clearRect(column, row, 1, 1);
+      else {
+        record.context.fillStyle = `#${color.toString(16).padStart(6, "0")}`;
+        record.context.fillRect(column, row, 1, 1);
+      }
+      record.texture.needsUpdate = true;
+    }
+  }
+
+  function updateHotbar() {
+    hotbar.replaceChildren();
+    palette.forEach((block, index) => {
+      const slot = document.createElement("button");
+      slot.className = `slot${index === selectedBlock ? " selected" : ""}`;
+      slot.type = "button";
+      const count = block.unlimited ? "Core only" : `${block.inventory} blocks`;
+      slot.setAttribute("aria-label", `${index + 1}: ${block.name}, ${count}`);
+      slot.innerHTML = `<span class="slot-top"><span class="swatch" style="background:#${block.color.toString(16).padStart(6, "0")}"></span>${block.name}</span><span class="slot-count">${count}</span>`;
+      slot.addEventListener("click", () => selectBlock(index));
+      hotbar.append(slot);
+    });
+  }
+
+  function selectBlock(index) {
+    selectedBlock = index;
+    updateHotbar();
+  }
+
+  function getFaceForPosition(position) {
+    const abs = [Math.abs(position.x), Math.abs(position.y), Math.abs(position.z)];
+    let axis = abs[1] > abs[0] ? 1 : 0;
+    if (abs[2] > abs[axis]) axis = 2;
+    const sign = position.getComponent(axis) >= 0 ? 1 : -1;
+    return FACE_DEFINITIONS.find((f) => f.axis === axis && f.sign === sign);
+  }
+
+  function faceNormal(face) {
+    const normal = new THREE.Vector3();
+    normal.setComponent(face.axis, face.sign);
+    return normal;
+  }
+
+  function radialGravity(distance) {
+    const orbitRadius = HALF_WORLD + ORBIT_ALTITUDE;
+    const r = Math.max(distance, orbitRadius);
+    return ORBIT_PULL * (orbitRadius / r) ** 2;
+  }
+
+  function updateGravityMode() {
+    const p = playerPosition;
+    const altitude = Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) - HALF_WORLD;
+    const candidate = getFaceForPosition(p);
+    if (candidate !== currentFace &&
+        Math.abs(p.getComponent(candidate.axis)) > Math.abs(p.getComponent(currentFace.axis)) + FACE_SWITCH_HYSTERESIS) {
+      if (altitude < 3) {
+        velocity.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(faceNormal(currentFace), faceNormal(candidate)));
+      }
+      currentFace = candidate;
+    }
+    const blend = THREE.MathUtils.smoothstep(altitude, ORBIT_ALTITUDE - 300, ORBIT_ALTITUDE);
+    isOrbital = altitude > ORBIT_ALTITUDE;
+    const previousUp = worldUp.clone();
+    worldUp.copy(faceNormal(currentFace)).lerp(p.clone().normalize(), blend).normalize();
+    moveFrame.premultiply(new THREE.Quaternion().setFromUnitVectors(previousUp, worldUp)).normalize();
+    const distance = Math.max(p.length(), HALF_WORLD);
+    const strength = THREE.MathUtils.lerp(SURFACE_GRAVITY, radialGravity(distance), blend);
+    gravity.copy(worldUp).multiplyScalar(-strength);
+    return altitude;
+  }
+
+  function blockCoordinates(face, u, v, depth = 0) {
+    const coordinates = [0, 0, 0];
+    coordinates[face.axis] = face.sign > 0 ? HALF_WORLD - 1 - depth : -HALF_WORLD + depth;
+    coordinates[face.uAxis] = u;
+    coordinates[face.vAxis] = v;
+    return coordinates;
+  }
+
+  function buildSurfacePatch() {
+    const face = currentFace;
+    const centerU = Math.max(-HALF_WORLD, Math.min(HALF_WORLD - 1, Math.floor(playerPosition.getComponent(face.uAxis) / 16) * 16));
+    const centerV = Math.max(-HALF_WORLD, Math.min(HALF_WORLD - 1, Math.floor(playerPosition.getComponent(face.vAxis) / 16) * 16));
+    const playerDepth = HALF_WORLD - face.sign * playerPosition.getComponent(face.axis);
+    const depthStart = Math.max(0, Math.min(WORLD_SIZE - VISIBLE_DEPTH, Math.floor(playerDepth / 16) * 16));
+    const nextPatchKey = `${face.label}:${centerU}:${centerV}:${depthStart}`;
+    if (nextPatchKey === patchKey) return;
+    patchKey = nextPatchKey;
+
+    for (const mesh of worldBlocks.children) mesh.dispose?.();
+    worldBlocks.clear();
+
+    const buckets = new Map();
+    for (let u = centerU - PATCH_RADIUS; u <= centerU + PATCH_RADIUS; u += 1) {
+      if (u < -HALF_WORLD || u >= HALF_WORLD) continue;
+      for (let v = centerV - PATCH_RADIUS; v <= centerV + PATCH_RADIUS; v += 1) {
+        if (v < -HALF_WORLD || v >= HALF_WORLD) continue;
+        for (let depth = depthStart; depth < depthStart + VISIBLE_DEPTH; depth += 1) {
+          const coordinates = blockCoordinates(face, u, v, depth);
+          const type = blockTypeAt(...coordinates);
+          if (type < 0 || !palette[type]) continue;
+          const outward = [...coordinates];
+          outward[face.axis] += face.sign;
+          if (depth === depthStart || blockTypeAt(...outward) < 0) {
+            if (!buckets.has(type)) buckets.set(type, []);
+            buckets.get(type).push(coordinates);
+          }
+          break;
+        }
+      }
+    }
+
+    const matrix = new THREE.Matrix4();
+    const pos = new THREE.Vector3();
+    const scale = new THREE.Vector3(1, 1, 1);
+    const quat = new THREE.Quaternion();
+    const normal = faceNormal(face);
+
+    for (const [type, coords] of buckets) {
+      const mesh = new THREE.InstancedMesh(blockGeometry, palette[type].material, coords.length);
+      mesh.userData.blocks = coords;
+      mesh.userData.blockType = type;
+      coords.forEach((c, i) => {
+        pos.set(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5).addScaledVector(normal, 0.01);
+        matrix.compose(pos, quat, scale);
+        mesh.setMatrixAt(i, matrix);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      worldBlocks.add(mesh);
+    }
+  }
+
+  function findTargetBlock() {
+    raycaster.setFromCamera(pointer, camera);
+    const hits = raycaster.intersectObjects(worldBlocks.children, false);
+    return hits.find((hit) => {
+      if (hit.instanceId === undefined) return false;
+      const c = hit.object.userData.blocks[hit.instanceId];
+      return new THREE.Vector3(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5).distanceTo(playerPosition) <= INTERACTION_RANGE;
+    });
+  }
+
+  function mineBlock() {
+    const hit = findTargetBlock();
+    if (!hit || hit.instanceId === undefined) return showNotice("Aim at a nearby surface block.");
+    const c = hit.object.userData.blocks[hit.instanceId];
+    const type = hit.object.userData.blockType;
+    const block = palette[type];
+    if (!block || block.immovable) return showNotice(`${block?.name ?? "Block"} is immovable.`);
+
+    const key = cellKey(c[0], c[1], c[2]);
+    if (edits.placed.has(key)) edits.placed.delete(key);
+    else edits.removed.add(key);
+    if (!block.unlimited) block.inventory += 1;
+    block.mod.onMine?.({ coordinates: c, type, playerPosition, velocity, showNotice });
+    updateFaceTexture(c, null);
+    patchKey = "";
+    buildSurfacePatch();
+    updateHotbar();
+    showNotice(`${block.name} collected.`);
+  }
+
+  function placeBlock() {
+    const block = palette[selectedBlock];
+    if (!block || block.immovable) return showNotice("That block cannot be placed.");
+    if (block.inventory < 1) return showNotice(`No ${block.name} blocks in your inventory.`);
+    const hit = findTargetBlock();
+    if (!hit || hit.instanceId === undefined) return showNotice("Aim at a nearby surface block.");
+
+    const c = hit.object.userData.blocks[hit.instanceId];
+    const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+    const target = c.map((coord, axis) => coord + Math.round(normal.getComponent(axis)));
+    if (new THREE.Vector3(target[0] + 0.5, target[1] + 0.5, target[2] + 0.5).distanceTo(playerPosition) < 1.5) {
+      return showNotice("Move back to place a block there.");
+    }
+    const key = cellKey(target[0], target[1], target[2]);
+    if (blockTypeAt(...target) >= 0) return showNotice("That space is already occupied.");
+
+    edits.removed.delete(key);
+    edits.placed.set(key, selectedBlock);
+    if (!block.unlimited) block.inventory -= 1;
+    block.mod.onPlace?.({ coordinates: target, type: selectedBlock, playerPosition, velocity, showNotice });
+    if (target.every((coord) => coord >= -HALF_WORLD && coord < HALF_WORLD)) {
+      updateFaceTexture(target, selectedBlock);
+    }
+    patchKey = "";
+    buildSurfacePatch();
+    updateHotbar();
+    showNotice(`${block.name} placed.`);
+  }
+
+  function throwVelocityBlock(ejectOppositeCamera = false) {
+    const block = palette[velocityId];
+    if (!block || block.inventory < 1) return showNotice("No Velocity blocks left.");
+    camera.getWorldDirection(cameraForward).normalize();
+    const dir = ejectOppositeCamera ? cameraForward.clone().negate() : cameraForward;
+    const mesh = new THREE.Mesh(blockGeometry, block.material);
+    mesh.scale.setScalar(0.7);
+    mesh.position.copy(playerPosition).addScaledVector(dir, 1.2).addScaledVector(worldUp, 0.45);
+    scene.add(mesh);
+    projectiles.push({ mesh, velocity: dir.clone().multiplyScalar(VELOCITY_THROW_SPEED), age: 0 });
+    velocity.addScaledVector(cameraForward, ejectOppositeCamera ? PLAYER_RECOIL_SPEED : -PLAYER_RECOIL_SPEED);
+    block.inventory -= 1;
+    updateHotbar();
+  }
+
+  function updateCamera(delta = 0) {
+    viewFrame.slerp(moveFrame, 1 - Math.exp(-10 * delta));
+    const up = cameraWorldUp.clone().applyQuaternion(viewFrame);
+    const aim = forwardReference.clone()
+      .applyAxisAngle(cameraWorldUp, yaw)
+      .multiplyScalar(Math.cos(pitch))
+      .addScaledVector(cameraWorldUp, Math.sin(pitch))
+      .applyQuaternion(viewFrame);
+    const target = playerPosition.clone().addScaledVector(up, 0.55);
+    camera.position.copy(target).addScaledVector(aim, -CAMERA_DISTANCE);
+    camera.up.copy(up);
+    camera.lookAt(target.addScaledVector(aim, 1));
+    player.position.copy(playerPosition);
+    player.quaternion.setFromAxisAngle(cameraWorldUp, yaw).premultiply(viewFrame);
+  }
+
+  function updateReadout(altitude) {
+    gravityValue.textContent = isOrbital ? "Orbital / radial" : `${currentFace.label} face`;
+    altitudeValue.textContent = `${Math.max(0, altitude).toFixed(0)} blocks${isOrbital ? " · orbit" : ""}`;
+    speedValue.textContent = `${velocity.length().toFixed(1)} blocks/s`;
+  }
+
+  function updateProjectiles(delta) {
+    for (let i = projectiles.length - 1; i >= 0; i -= 1) {
+      const p = projectiles[i];
+      p.age += delta;
+      const pos = p.mesh.position;
+      const dist = Math.max(pos.length(), HALF_WORLD);
+      const g = dist - HALF_WORLD > ORBIT_ALTITUDE
+        ? pos.clone().normalize().multiplyScalar(-radialGravity(dist))
+        : faceNormal(getFaceForPosition(pos)).multiplyScalar(-SURFACE_GRAVITY);
+      p.velocity.addScaledVector(g, delta);
+      pos.addScaledVector(p.velocity, delta);
+      if (p.age > 12 || Math.max(Math.abs(pos.x), Math.abs(pos.y), Math.abs(pos.z)) < HALF_WORLD) {
+        scene.remove(p.mesh);
+        projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  function resolveBlockGrounding() {
+    if (isOrbital) return (grounded = false);
+    const face = currentFace;
+    const sign = face.sign;
+    const outward = playerPosition.getComponent(face.axis) * sign;
+    const blockAxis = Math.floor(playerPosition.getComponent(face.axis) - sign * 0.51);
+    const c = [0, 0, 0];
+    c[face.axis] = blockAxis;
+    c[face.uAxis] = THREE.MathUtils.clamp(Math.floor(playerPosition.getComponent(face.uAxis)), -HALF_WORLD, HALF_WORLD - 1);
+    c[face.vAxis] = THREE.MathUtils.clamp(Math.floor(playerPosition.getComponent(face.vAxis)), -HALF_WORLD, HALF_WORLD - 1);
+    const surface = sign > 0 ? blockAxis + 1 : -blockAxis;
+    const normalSpeed = velocity.dot(faceNormal(face));
+    if (blockTypeAt(...c) >= 0 && outward <= surface + 0.02 && normalSpeed <= 0) {
+      playerPosition.setComponent(face.axis, sign * (surface + 0.02));
+      velocity.addScaledVector(faceNormal(face), -normalSpeed);
+      grounded = true;
+    } else {
+      grounded = false;
+    }
+  }
+
+  function update(delta) {
+    const altitude = updateGravityMode();
+    resolveBlockGrounding();
+    if (grounded && jumpQueued) {
+      velocity.addScaledVector(worldUp, 8.2);
+      grounded = false;
+    }
+    jumpQueued = false;
+
+    movement.set(0, 0, 0);
+    const moveForward = forwardReference.clone().applyAxisAngle(cameraWorldUp, yaw).applyQuaternion(moveFrame);
+    moveForward.addScaledVector(worldUp, -moveForward.dot(worldUp));
+    if (moveForward.lengthSq() < 0.001) {
+      cameraRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      moveForward.copy(cameraRight).addScaledVector(worldUp, -cameraRight.dot(worldUp));
+    }
+    moveForward.normalize();
+    const moveRight = moveForward.clone().cross(worldUp).normalize();
+    if (keys.has("KeyW")) movement.add(moveForward);
+    if (keys.has("KeyS")) movement.sub(moveForward);
+    if (keys.has("KeyD")) movement.add(moveRight);
+    if (keys.has("KeyA")) movement.sub(moveRight);
+    if (movement.lengthSq() > 0) movement.normalize();
+
+    const normalSpeed = velocity.dot(worldUp);
+    const tangent = velocity.clone().addScaledVector(worldUp, -normalSpeed);
+    tangent.addScaledVector(movement, (grounded ? 36 : 8) * delta);
+    if (movement.lengthSq() === 0 && !isOrbital) tangent.multiplyScalar(Math.exp(-(grounded ? 5.5 : 0.12) * delta));
+    velocity.copy(tangent).addScaledVector(worldUp, normalSpeed).addScaledVector(gravity, delta);
+
+    const steps = Math.max(1, Math.ceil(velocity.length() * delta / 0.4));
+    for (let i = 0; i < steps; i += 1) {
+      playerPosition.addScaledVector(velocity, delta / steps);
+      resolveBlockGrounding();
+    }
+
+    updateProjectiles(delta);
+    buildSurfacePatch();
+    updateCamera(delta);
+    updateReadout(altitude);
+  }
+
+  document.querySelector("#start-button").addEventListener("click", () => canvas.requestPointerLock());
+  document.addEventListener("pointerlockchange", () => {
+    startScreen.style.display = document.pointerLockElement === canvas ? "none" : "grid";
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (document.pointerLockElement !== canvas) return;
+    yaw -= e.movementX * 0.0022;
+    pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0022, -1.25, 1.25);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.code.startsWith("Digit")) {
+      const index = Number(e.code.slice(5)) - 1;
+      if (index >= 0 && index < palette.length) selectBlock(index);
+    }
+    if (e.code === "Space") {
+      e.preventDefault();
+      if (!e.repeat) jumpQueued = true;
+    }
+    if (e.code === "KeyQ" && !e.repeat && document.pointerLockElement === canvas) throwVelocityBlock();
+    keys.add(e.code);
+  });
+  document.addEventListener("keyup", (e) => keys.delete(e.code));
+  canvas.addEventListener("mousedown", (e) => {
+    if (document.pointerLockElement !== canvas) return;
+    if (e.button === 0) mineBlock();
+    if (e.button === 2) (grounded ? placeBlock() : throwVelocityBlock(true));
+  });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("resize", () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  });
+
+  await loadPlanetManifest().catch((err) => {
+    console.error(err);
+    showNotice("Could not load planet.json.");
+  });
+  updateGravityMode();
+  buildSurfacePatch();
+  updateCamera();
+
+  function animate(now) {
+    const delta = Math.min((now - previousTime) / 1000, 0.04);
+    previousTime = now;
+    if (document.pointerLockElement === canvas) update(delta);
+    renderer.render(scene, camera);
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+</script>
+</body>
+</html>
