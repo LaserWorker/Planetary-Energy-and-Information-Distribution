@@ -161,6 +161,21 @@
     #start-card h1 { margin: 8px 0; font-size: 28px; }
     #start-card p { margin: 0 0 20px; color: #bdc7d6; font-size: 14px; line-height: 1.6; }
 
+    .manifest-field { display: block; margin-bottom: 12px; color: #c7d0df; font-size: 12px; }
+    .manifest-field input {
+      display: block;
+      width: 100%;
+      margin-top: 6px;
+      padding: 10px;
+      border: 1px solid #ffffff30;
+      border-radius: 6px;
+      background: #0b1018;
+      color: #fff;
+      font: inherit;
+    }
+
+    #manifest-status { min-height: 1.5em; margin: 0 0 12px; color: #bdc7d6; font-size: 12px; }
+
     #start-button {
       width: 100%;
       padding: 12px;
@@ -174,6 +189,7 @@
     }
 
     #start-button:hover { background: #aa7bf1; }
+    #start-button:disabled { cursor: wait; opacity: .7; }
 
     @media (max-width: 680px) {
       #readout { top: 82px; left: 18px; right: auto; }
@@ -207,7 +223,13 @@
       <div class="eyebrow">A small block-world experiment</div>
       <h1>Block Planet</h1>
       <p>Explore a 500-block cube planet, mine its surface, and use Velocity blocks to launch yourself in the opposite direction.</p>
-      <button id="start-button" type="button">Enter the planet</button>
+      <label class="manifest-field" for="manifest-url">
+        Planet manifest URL
+        <input id="manifest-url" type="text" inputmode="url" autocomplete="url" spellcheck="false" value="./planet.json" aria-describedby="manifest-help">
+      </label>
+      <p id="manifest-help">Leave the default path to use this page's planet.json. Remote manifests and their assets must allow cross-origin requests.</p>
+      <p id="manifest-status" role="status" aria-live="polite"></p>
+      <button id="start-button" type="button">Load planet</button>
     </div>
   </div>
 
@@ -241,6 +263,7 @@
 
   let chunkSize = 64;
   let chunkUrlTemplate = "./chunks/{cx}_{cy}_{cz}.bin";
+  let manifestBaseUrl = new URL(PLANET_MANIFEST_URL, window.location.href);
   let availableChunks = null;
   let palette = []; // id -> { id, name, color, texture, material, mod, inventory, immovable, unlimited, projectile }
   let bedrockId = -1;
@@ -328,9 +351,14 @@
   const speedValue = document.querySelector("#speed-value");
   const startScreen = document.querySelector("#start-screen");
   const notice = document.querySelector("#notice");
+  const manifestUrlInput = document.querySelector("#manifest-url");
+  const manifestStatus = document.querySelector("#manifest-status");
+  const startButton = document.querySelector("#start-button");
   const hooks = { beforeUpdate: [], gravity: [], afterUpdate: [], readout: [] };
   const forces = [];
   const keyActions = new Map();
+  let manifestLoaded = false;
+  let manifestLoading = false;
   let defaultFill = [];
   const run = (name, arg) => hooks[name].forEach((fn) => fn(arg));
   const addForces = (target, position, scale = 1) => {
@@ -386,17 +414,19 @@
   }
 
   async function loadPlanetManifest(url = PLANET_MANIFEST_URL) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Failed to load ${url}: HTTP ${res.status}`);
+    const manifestUrl = new URL(url, window.location.href);
+    const res = await fetch(manifestUrl);
+    if (!res.ok) throw new Error(`Failed to load ${manifestUrl.href}: HTTP ${res.status}`);
     const manifest = await res.json();
+    manifestBaseUrl = manifestUrl;
     chunkSize = manifest.chunkSize ?? 64;
     if (manifest.chunkUrlTemplate) chunkUrlTemplate = manifest.chunkUrlTemplate;
     availableChunks = manifest.chunks ?? null;
 
     const entries = [...(manifest.palette ?? [])].sort((a, b) => a.id - b.id);
     palette = await Promise.all(entries.map(async (entry) => {
-      const mod = entry.module ? (await import(new URL(entry.module, window.location.href).href)).default ?? {} : {};
-      const texture = await loadTexture(entry.texture);
+      const mod = entry.module ? (await import(new URL(entry.module, manifestUrl).href)).default ?? {} : {};
+      const texture = await loadTexture(entry.texture ? new URL(entry.texture, manifestUrl).href : entry.texture);
       const fallbackColor = mod.defaultColor ?? entry.defaultColor ?? 0x9aa5b4;
       const color = sampleTextureColor(texture, fallbackColor);
       const material = mod.createMaterial
@@ -431,7 +461,7 @@
     }
     for (const path of manifest.modules ?? []) {
       try {
-        const plugin = await import(new URL(path, window.location.href).href);
+        const plugin = await import(new URL(path, manifestUrl).href);
         await plugin.default(game);
       } catch (err) {
         console.error(`Module ${path} failed`, err);
@@ -503,10 +533,11 @@ function getDefaultChunk() {
       chunkCache.set(key, getDefaultChunk());
       return Promise.resolve(getDefaultChunk());
     }
-    const url = chunkUrlTemplate
+    const path = chunkUrlTemplate
       .replace("{cx}", String(cx))
       .replace("{cy}", String(cy))
       .replace("{cz}", String(cz));
+    const url = new URL(path, manifestBaseUrl).href;
     const loading = fetch(url)
       .then(async (res) => {
         if (res.status === 404) return null;
@@ -1191,7 +1222,36 @@ for (let i = 0; i < steps; i += 1) {
     run("afterUpdate", delta);
   }
 
-  document.querySelector("#start-button").addEventListener("click", () => canvas.requestPointerLock());
+  startButton.addEventListener("click", async () => {
+    if (manifestLoaded) {
+      canvas.requestPointerLock();
+      return;
+    }
+    if (manifestLoading) return;
+
+    manifestLoading = true;
+    startButton.disabled = true;
+    startButton.textContent = "Loading...";
+    manifestStatus.textContent = "";
+    const url = manifestUrlInput.value.trim() || PLANET_MANIFEST_URL;
+    try {
+      await loadPlanetManifest(url);
+      updateGravityMode();
+      buildSurfacePatch();
+      updateCamera();
+      manifestLoaded = true;
+      manifestUrlInput.disabled = true;
+      startButton.textContent = "Enter the planet";
+      manifestStatus.textContent = "Planet loaded. Select Enter the planet to begin.";
+    } catch (err) {
+      console.error(err);
+      manifestStatus.textContent = `Could not load planet data: ${err instanceof Error ? err.message : String(err)}`;
+      startButton.textContent = "Retry";
+    } finally {
+      manifestLoading = false;
+      startButton.disabled = false;
+    }
+  });
   document.addEventListener("pointerlockchange", () => {
     startScreen.style.display = document.pointerLockElement === canvas ? "none" : "grid";
   });
@@ -1227,14 +1287,6 @@ for (let i = 0; i < steps; i += 1) {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   });
-
-  await loadPlanetManifest().catch((err) => {
-    console.error(err);
-    showNotice("Could not load planet.json.");
-  });
-  updateGravityMode();
-  buildSurfacePatch();
-  updateCamera();
 
   function animate(now) {
     const delta = Math.min((now - previousTime) / 1000, 0.04);
