@@ -244,7 +244,7 @@
   let availableChunks = null;
   let palette = []; // id -> { id, name, color, texture, material, mod, inventory, immovable, unlimited, projectile }
   let bedrockId = -1;
-
+  
   const chunkCache = new Map();   // "cx,cy,cz" -> Uint16Array | null
   const chunkLoading = new Map(); // "cx,cy,cz" -> Promise<Uint16Array | null>
   const faceTextures = new Map();
@@ -422,7 +422,7 @@
     }));
 
     bedrockId = palette.find((b) => b.immovable)?.id ?? -1;
-    velocityId = palette.find((b) => b.projectile)?.id ?? 0;
+//    velocityId = palette.find((b) => b.projectile)?.id ?? 0;
     if (bedrockId >= 0 && palette[bedrockId]) bedrockCore.material = palette[bedrockId].material;
     selectedBlock = Math.max(0, palette.findIndex((b) => b.id === manifest.startSelected));
     defaultFill = manifest.defaultFill ?? [];
