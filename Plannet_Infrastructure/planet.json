@@ -1,6 +1,7 @@
 {
   "version": 1,
   "chunkSize": 64,
+   "modules": [ "./sun.js" ],
   "bounds": {
     "min": [
       -250,
@@ -17,6 +18,13 @@
   "chunks": [
     [4, 3, 0], [4, 3, 1], [4, 3, 2], [4, 3, 3], [4, 3, 4], [4, 3, 5], [4, 3, 6], [4, 3, 7],
     [4, 4, 0], [4, 4, 1], [4, 4, 2], [4, 4, 3], [4, 4, 4]
+  ],
+  "startSelected": 4,
+  "defaultFill": [
+    { "name": "Water", "upTo": 0.1 },
+    { "name": "Stone", "upTo": 0.2 },
+    { "name": "Dirt", "upTo": 0.7 },
+    { "name": "Velocity", "upTo": 1 }
   ],
   "palette": [
     {
@@ -60,7 +68,7 @@
       "module": "./blocks/velocity.js",
       "defaultColor": 11164908,
       "projectile": true,
-      "startInventory": 80
+      "startInventory": 180
     },
     {
       "id": 6,

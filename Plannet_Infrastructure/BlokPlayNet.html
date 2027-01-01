@@ -219,9 +219,9 @@
   const PLAYER_SURFACE = HALF_WORLD + 0.02;
   const ORBIT_ALTITUDE = 700;
   const SURFACE_GRAVITY = 9.8;
-  const ESCAPE_SPEED = Math.sqrt(2 * SURFACE_GRAVITY * HALF_WORLD);
-  const VELOCITY_THROW_SPEED = ESCAPE_SPEED / 10;
-  const PLAYER_RECOIL_SPEED = VELOCITY_THROW_SPEED * 8;
+//  const ESCAPE_SPEED = Math.sqrt(2 * SURFACE_GRAVITY * HALF_WORLD);
+//  const VELOCITY_THROW_SPEED = ESCAPE_SPEED / 10;
+//  const PLAYER_RECOIL_SPEED = VELOCITY_THROW_SPEED * 8;
   const PATCH_RADIUS = 36;
   const VISIBLE_DEPTH = 32;
   const FACE_SWITCH_HYSTERESIS = 0.2;
@@ -244,7 +244,6 @@
   let availableChunks = null;
   let palette = []; // id -> { id, name, color, texture, material, mod, inventory, immovable, unlimited, projectile }
   let bedrockId = -1;
-  let velocityId = -1;
 
   const chunkCache = new Map();   // "cx,cy,cz" -> Uint16Array | null
   const chunkLoading = new Map(); // "cx,cy,cz" -> Promise<Uint16Array | null>
@@ -329,152 +328,22 @@
   const speedValue = document.querySelector("#speed-value");
   const startScreen = document.querySelector("#start-screen");
   const notice = document.querySelector("#notice");
-
-
-// ===== SUN =====
-// Paste inside your <script>, directly ABOVE the final lines:
-//     updateHotbar();
-//     updateGravityMode();
-//
-// The planet stays at (0,0,0) and the Sun circles it. This is the same motion as the
-// planet orbiting the Sun, seen from the planet, so your block code keeps working.
-
-const SUN_HALF = 1800;                                // the Sun is a 3600-block cube
-const SUN_SURFACE_GRAVITY = 274;                      // real Sun: 274 m/s² (1 block = 1 m)
-const SUN_GM = SUN_SURFACE_GRAVITY * SUN_HALF ** 2;
-const SUN_DISTANCE = 20000;
-const YEAR_RATE = Math.sqrt(SUN_GM / SUN_DISTANCE ** 3); // Kepler: one year is about 10 minutes
-const ORBIT_TILT = -0.4;
-const orbitA = new THREE.Vector3(1, 0, 0);
-const orbitB = new THREE.Vector3(0, Math.sin(ORBIT_TILT), Math.cos(ORBIT_TILT));
-const orbitNormal = orbitA.clone().cross(orbitB).normalize();
-const sunPosition = new THREE.Vector3();
-const sunVelocity = new THREE.Vector3();
-let yearAngle = -Math.PI / 2;
-
-const sunCanvas = document.createElement("canvas");
-sunCanvas.width = sunCanvas.height = 48;
-const sunPaint = sunCanvas.getContext("2d");
-for (let x = 0; x < 48; x += 1) {
-  for (let y = 0; y < 48; y += 1) {
-    sunPaint.fillStyle = ["#ffd23f", "#ffb627", "#ff9a1f", "#ffe577"][Math.floor(Math.random() * 4)];
-    sunPaint.fillRect(x, y, 1, 1);
-  }
-}
-const sunTexture = new THREE.CanvasTexture(sunCanvas);
-sunTexture.colorSpace = THREE.SRGBColorSpace;
-sunTexture.magFilter = THREE.NearestFilter;
-const sun = new THREE.Mesh(
-  new THREE.BoxGeometry(SUN_HALF * 2, SUN_HALF * 2, SUN_HALF * 2),
-  new THREE.MeshBasicMaterial({ map: sunTexture, toneMapped: false }),
-);
-sun.add(new THREE.Mesh(
-  new THREE.BoxGeometry(SUN_HALF * 2.3, SUN_HALF * 2.3, SUN_HALF * 2.3),
-  new THREE.MeshBasicMaterial({ color: 0xff9a1f, transparent: true, opacity: 0.16, side: THREE.BackSide, depthWrite: false }),
-));
-scene.add(sun);
-camera.near = 0.3;
-camera.far = 80000;
-camera.updateProjectionMatrix();
-
-function updateSun(delta) {
-  yearAngle += YEAR_RATE * delta;
-  const c = Math.cos(yearAngle);
-  const s = Math.sin(yearAngle);
-  sunPosition.copy(orbitA).multiplyScalar(c).addScaledVector(orbitB, s).multiplyScalar(SUN_DISTANCE);
-  sunVelocity.copy(orbitA).multiplyScalar(-s).addScaledVector(orbitB, c).multiplyScalar(SUN_DISTANCE * YEAR_RATE);
-  sun.position.copy(sunPosition);
-}
-
-// Inverse-square pull on an object, minus the pull on the planet itself
-// (we are watching from the planet, which is also falling around the Sun).
-function sunPull(position) {
-  const toSun = sunPosition.clone().sub(position);
-  const distance = Math.max(toSun.length(), SUN_HALF);
-  const onObject = toSun.normalize().multiplyScalar(SUN_GM / distance ** 2);
-  const onPlanet = sunPosition.clone().normalize().multiplyScalar(SUN_GM / SUN_DISTANCE ** 2);
-  return onObject.sub(onPlanet);
-}
-
-const planetGravityMode = updateGravityMode;
-updateGravityMode = function () {
-  const altitude = planetGravityMode();
-  const distance = playerPosition.distanceTo(sunPosition);
-  const nearSun = 1 - THREE.MathUtils.smoothstep(distance, 4500, 8000);
-  if (nearSun > 0) {
-    // Turn "up" to point away from the Sun
-    const previousUp = worldUp.clone();
-    const away = playerPosition.clone().sub(sunPosition).normalize();
-    const turn = new THREE.Quaternion().setFromUnitVectors(worldUp, away);
-    worldUp.applyQuaternion(new THREE.Quaternion().slerp(turn, nearSun)).normalize();
-    moveFrame.premultiply(new THREE.Quaternion().setFromUnitVectors(previousUp, worldUp)).normalize();
-  }
-  gravity.add(sunPull(playerPosition));
-  return altitude;
-};
-
-const planetProjectiles = updateProjectiles;
-updateProjectiles = function (delta) {
-  for (const p of projectiles) p.velocity.addScaledVector(sunPull(p.mesh.position), delta);
-  planetProjectiles(delta);
-};
-
-function respawn() {
-  playerPosition.set(0, PLAYER_SURFACE, 0);
-  velocity.set(0, 0, 0);
-  currentFace = FACE_DEFINITIONS[2];
-  worldUp.set(0, 1, 0);
-  moveFrame.identity();
-  viewFrame.identity();
-  isOrbital = false;
-  grounded = true;
-  patchKey = "";
-}
-
-const planetUpdate = update;
-update = function (delta) {
-  updateSun(delta);
-  planetUpdate(delta);
-  const offset = playerPosition.clone().sub(sunPosition);
-  if (Math.max(Math.abs(offset.x), Math.abs(offset.y), Math.abs(offset.z)) < SUN_HALF + 2) {
-    respawn();
-    showNotice("You burned up in the Sun.");
-  }
-};
-
-document.querySelector("#readout").insertAdjacentHTML("beforeend",
-  '<div class="readout-line"><span>Sun distance</span><strong id="sun-distance"></strong></div>' +
-  '<div class="readout-line"><span>Speed around Sun</span><strong id="sun-speed"></strong></div>');
-const planetReadout = updateReadout;
-updateReadout = function (altitude) {
-  planetReadout(altitude);
-  const distance = playerPosition.distanceTo(sunPosition);
-  if (distance < 6000) gravityValue.textContent = "Sun";
-  document.querySelector("#sun-distance").textContent = `${distance.toFixed(0)} blocks`;
-  document.querySelector("#sun-speed").textContent =
-    `${velocity.clone().sub(sunVelocity).length().toFixed(0)} blocks/s`;
-};
-
-// Press K to jump straight into a circular orbit around the Sun
-document.addEventListener("keydown", (event) => {
-  if (event.code !== "KeyK" || event.repeat || document.pointerLockElement !== canvas) return;
-  const radius = 6000;
-  const out = sunPosition.clone().negate().normalize();
-  const along = orbitNormal.clone().cross(out).normalize();
-  playerPosition.copy(sunPosition).addScaledVector(out, radius);
-  velocity.copy(along).multiplyScalar(Math.sqrt(SUN_GM / radius)).add(sunVelocity);
-  worldUp.copy(out);
-  moveFrame.setFromUnitVectors(cameraWorldUp, out);
-  viewFrame.copy(moveFrame);
-  isOrbital = true;
-  grounded = false;
-  showNotice("Orbiting the Sun.");
-});
-
-updateSun(0);
-// ===== END SUN =====
-
-
+  const hooks = { beforeUpdate: [], gravity: [], afterUpdate: [], readout: [] };
+  const forces = [];
+  const keyActions = new Map();
+  let defaultFill = [];
+  const run = (name, arg) => hooks[name].forEach((fn) => fn(arg));
+  const addForces = (target, position, scale = 1) => {
+     for (const force of forces) target.addScaledVector(force(position), scale); };
+  const game = {
+     scene, camera, playerPosition, velocity, worldUp, moveFrame,
+     constants: { HALF_WORLD, SURFACE_GRAVITY },
+     showNotice, updateHotbar, respawn, spawnProjectile, enterOrbit,
+     on: (name, fn) => hooks[name].push(fn),
+     addForce: (fn) => forces.push(fn),
+     onKey: (code, fn) => keyActions.set(code, [...(keyActions.get(code) ?? []), fn]),
+   };
+  
   function cellKey(x, y, z) {
     return `${x},${y},${z}`;
   }
@@ -547,7 +416,7 @@ updateSun(0);
         mod,
         immovable: Boolean(mod.immovable ?? entry.immovable),
         unlimited: Boolean(mod.unlimited ?? entry.unlimited),
-        projectile: Boolean(mod.projectile ?? entry.projectile),
+//        projectile: Boolean(mod.projectile ?? entry.projectile),
         inventory: (mod.unlimited ?? entry.unlimited) ? Infinity : (entry.startInventory ?? 0),
       };
     }));
@@ -555,7 +424,19 @@ updateSun(0);
     bedrockId = palette.find((b) => b.immovable)?.id ?? -1;
     velocityId = palette.find((b) => b.projectile)?.id ?? 0;
     if (bedrockId >= 0 && palette[bedrockId]) bedrockCore.material = palette[bedrockId].material;
-    selectedBlock = Math.min(velocityId, Math.max(0, palette.length - 1));
+    selectedBlock = Math.max(0, palette.findIndex((b) => b.id === manifest.startSelected));
+    defaultFill = manifest.defaultFill ?? [];
+    for (const block of palette) {
+      for (const [code, fn] of Object.entries(block.mod.keys ?? {})) game.onKey(code, () => fn(game, block));
+    }
+    for (const path of manifest.modules ?? []) {
+      try {
+        const plugin = await import(new URL(path, window.location.href).href);
+        await plugin.default(game);
+      } catch (err) {
+        console.error(`Module ${path} failed`, err);
+      }
+    }
     await loadSurfaceChunks();
     rebuildFaceTextures();
     updateHotbar();
@@ -688,8 +569,10 @@ function hash3(x, y, z) {
 
 function proceduralBlockType(x, y, z) {
   const value = hash3(x, y, z);
-  const name = value < 0.1 ? "Water" : value < 0.2 ? "Stone" : value < 0.7 ? "Dirt" : "Velocity";
-  return palette.findIndex((b) => b.name === name);
+  const rule = defaultFill.find((r) => value < r.upTo);
+  return rule ? palette.findIndex((b) => b.name === rule.name) : palette.findIndex((b) => !b.immovable);
+//  const name = value < 0.1 ? "Water" : value < 0.2 ? "Stone" : value < 0.7 ? "Dirt" : "Velocity";
+//  return palette.findIndex((b) => b.name === name);
 }
 
 function blockTypeAt(x, y, z) {
@@ -852,13 +735,13 @@ return id ? palette.findIndex((b) => b.id === id) : -1;
       }
       currentFace = candidate;
     }
-
+    
 const radialAltitude = p.length() - HALF_WORLD;
 //    const blend = THREE.MathUtils.smoothstep(altitude, ORBIT_ALTITUDE - 300, ORBIT_ALTITUDE);
 const blend = THREE.MathUtils.smoothstep(radialAltitude, ORBIT_ALTITUDE * 0.57, ORBIT_ALTITUDE);
 //    isOrbital = altitude > ORBIT_ALTITUDE;
 isOrbital = radialAltitude > ORBIT_ALTITUDE;
-
+    
     const previousUp = worldUp.clone();
     worldUp.copy(faceNormal(currentFace)).lerp(p.clone().normalize(), blend).normalize();
     moveFrame.premultiply(new THREE.Quaternion().setFromUnitVectors(previousUp, worldUp)).normalize();
@@ -1041,20 +924,51 @@ function buildSurfacePatch() {
     showNotice(`${block.name} placed.`);
   }
 
-  function throwVelocityBlock(ejectOppositeCamera = false) {
-    const block = palette[velocityId];
-    if (!block || block.inventory < 1) return showNotice("No Velocity blocks left.");
-    camera.getWorldDirection(cameraForward).normalize();
-    const dir = ejectOppositeCamera ? cameraForward.clone().negate() : cameraForward;
-    const mesh = new THREE.Mesh(blockGeometry, block.material);
-    mesh.scale.setScalar(0.7);
-    mesh.position.copy(playerPosition).addScaledVector(dir, 1.2).addScaledVector(worldUp, 0.45);
-    scene.add(mesh);
-    projectiles.push({ mesh, velocity: dir.clone().multiplyScalar(VELOCITY_THROW_SPEED), age: 0 });
-    velocity.addScaledVector(cameraForward, ejectOppositeCamera ? PLAYER_RECOIL_SPEED : -PLAYER_RECOIL_SPEED);
-    block.inventory -= 1;
-    updateHotbar();
-  }
+//  function throwVelocityBlock(ejectOppositeCamera = false) {
+//    const block = palette[velocityId];
+//    if (!block || block.inventory < 1) return showNotice("No Velocity blocks left.");
+//    camera.getWorldDirection(cameraForward).normalize();
+//    const dir = ejectOppositeCamera ? cameraForward.clone().negate() : cameraForward;
+//    const mesh = new THREE.Mesh(blockGeometry, block.material);
+//    mesh.scale.setScalar(0.7);
+//    mesh.position.copy(playerPosition).addScaledVector(dir, 1.2).addScaledVector(worldUp, 0.45);
+//    scene.add(mesh);
+//    projectiles.push({ mesh, velocity: dir.clone().multiplyScalar(VELOCITY_THROW_SPEED), age: 0 });
+//    velocity.addScaledVector(cameraForward, ejectOppositeCamera ? PLAYER_RECOIL_SPEED : -PLAYER_RECOIL_SPEED);
+//    block.inventory -= 1;
+//    updateHotbar();
+//  }
+function respawn() {
+  playerPosition.set(0, PLAYER_SURFACE, 0);
+  velocity.set(0, 0, 0);
+  currentFace = FACE_DEFINITIONS[2];
+  worldUp.set(0, 1, 0);
+  moveFrame.identity();
+  viewFrame.identity();
+  isOrbital = false;
+  grounded = true;
+  patchKey = "";
+}
+function enterOrbit(up) {
+  worldUp.copy(up);
+  moveFrame.setFromUnitVectors(cameraWorldUp, up);
+  viewFrame.copy(moveFrame);
+  isOrbital = true;
+  grounded = false;
+}
+function spawnProjectile(block, dir, speed) {
+  const mesh = new THREE.Mesh(blockGeometry, block.material);
+  mesh.scale.setScalar(0.7);
+  mesh.position.copy(playerPosition).addScaledVector(dir, 1.2).addScaledVector(worldUp, 0.45);
+  scene.add(mesh);
+  projectiles.push({ mesh, velocity: dir.clone().multiplyScalar(speed), age: 0 });
+}
+function useInAir() {
+  const block = palette[selectedBlock];
+  if (!block?.mod.onAirUse) return showNotice(`${block?.name ?? "Block"} has no flying action.`);
+  block.mod.onAirUse(game, block);
+  updateHotbar();
+}
 
   function updateCamera(delta = 0) {
     viewFrame.slerp(moveFrame, 1 - Math.exp(-10 * delta));
@@ -1088,6 +1002,7 @@ function buildSurfacePatch() {
         ? pos.clone().normalize().multiplyScalar(-radialGravity(dist))
         : faceNormal(getFaceForPosition(pos)).multiplyScalar(-SURFACE_GRAVITY);
       p.velocity.addScaledVector(g, delta);
+      addForces(p.velocity, pos, delta);
       pos.addScaledVector(p.velocity, delta);
       if (p.age > 12 || Math.max(Math.abs(pos.x), Math.abs(pos.y), Math.abs(pos.z)) < HALF_WORLD) {
         scene.remove(p.mesh);
@@ -1216,7 +1131,10 @@ function movePlayer(dt) {
 //  }
 
   function update(delta) {
+    run("beforeUpdate", delta);
     const altitude = updateGravityMode();
+    run("gravity");
+    addForces(gravity, playerPosition);
     resolveBlockGrounding();
     if (grounded && jumpQueued) {
       velocity.addScaledVector(worldUp, 8.2);
@@ -1246,7 +1164,7 @@ function movePlayer(dt) {
     velocity.copy(tangent).addScaledVector(worldUp, normalSpeed).addScaledVector(gravity, delta);
 
     const steps = Math.max(1, Math.ceil(velocity.length() * delta / 0.4));
-
+  
 
 
 for (let i = 0; i < steps; i += 1) {
@@ -1269,6 +1187,8 @@ for (let i = 0; i < steps; i += 1) {
     buildSurfacePatch();
     updateCamera(delta);
     updateReadout(altitude);
+    run("readout");
+    run("afterUpdate", delta);
   }
 
   document.querySelector("#start-button").addEventListener("click", () => canvas.requestPointerLock());
@@ -1289,14 +1209,16 @@ for (let i = 0; i < steps; i += 1) {
       e.preventDefault();
       if (!e.repeat) jumpQueued = true;
     }
-    if (e.code === "KeyQ" && !e.repeat && document.pointerLockElement === canvas) throwVelocityBlock();
+    if (!e.repeat && document.pointerLockElement === canvas) keyActions.get(e.code)?.forEach((fn) => fn());
+//    if (e.code === "KeyQ" && !e.repeat && document.pointerLockElement === canvas) throwVelocityBlock();
     keys.add(e.code);
   });
   document.addEventListener("keyup", (e) => keys.delete(e.code));
   canvas.addEventListener("mousedown", (e) => {
     if (document.pointerLockElement !== canvas) return;
     if (e.button === 0) mineBlock();
-    if (e.button === 2) (grounded ? placeBlock() : throwVelocityBlock(true));
+    if (e.button === 2) (grounded ? placeBlock() : useInAir());
+//    if (e.button === 2) (grounded ? placeBlock() : throwVelocityBlock(true));
   });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("resize", () => {
@@ -1325,3 +1247,5 @@ for (let i = 0; i < steps; i += 1) {
 </script>
 </body>
 </html>
+
+
