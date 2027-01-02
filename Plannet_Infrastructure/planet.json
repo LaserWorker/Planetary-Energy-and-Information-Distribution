@@ -1,7 +1,7 @@
 {
   "version": 1,
   "chunkSize": 64,
-   "modules": [ "./sun.js" ],
+  "modules": [ "./sun.js", "./stars.js" ],
   "bounds": {
     "min": [
       -250,
