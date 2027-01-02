@@ -213,7 +213,7 @@
   <div id="crosshair" aria-hidden="true"></div>
   <div id="hotbar" class="panel" aria-label="Block inventory"></div>
   <div id="help" class="panel">
-    <b>WASD</b> move &nbsp; <b>Space</b> jump &nbsp; <b>Mouse</b> look<br>
+    <b>WASD</b> move &nbsp; <b>Space</b> jump &nbsp; <b>Mouse</b> look &nbsp; <b>V</b> toggle view<br>
     <b>Left click</b> mine &nbsp; <b>Right click</b> place / boost while airborne<br>
     <b>Q</b> throw Velocity block &nbsp; <b>Esc</b> pause
   </div>
@@ -337,6 +337,7 @@
   const viewFrame = new THREE.Quaternion();
   let currentFace = FACE_DEFINITIONS[2];
   let isOrbital = false;
+  let firstPerson = false;
   let yaw = 0;
   let pitch = 0.22;
   let grounded = true;
@@ -1009,12 +1010,13 @@ function useInAir() {
       .multiplyScalar(Math.cos(pitch))
       .addScaledVector(cameraWorldUp, Math.sin(pitch))
       .applyQuaternion(viewFrame);
-    const target = playerPosition.clone().addScaledVector(up, 0.55);
-    camera.position.copy(target).addScaledVector(aim, -CAMERA_DISTANCE);
+    const target = playerPosition.clone().addScaledVector(up, firstPerson ? 1.35 : 0.55);
+    camera.position.copy(target).addScaledVector(aim, firstPerson ? 0 : -CAMERA_DISTANCE);
     camera.up.copy(up);
     camera.lookAt(target.addScaledVector(aim, 1));
     player.position.copy(playerPosition);
     player.quaternion.setFromAxisAngle(cameraWorldUp, yaw).premultiply(viewFrame);
+    player.visible = !firstPerson;
   }
 
   function updateReadout(altitude) {
@@ -1261,6 +1263,9 @@ for (let i = 0; i < steps; i += 1) {
     pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0022, -1.25, 1.25);
   });
   document.addEventListener("keydown", (e) => {
+    if (e.code === "KeyV" && !e.repeat && document.pointerLockElement === canvas) {
+      firstPerson = !firstPerson;
+    }
     if (e.code.startsWith("Digit")) {
       const index = Number(e.code.slice(5)) - 1;
       if (index >= 0 && index < palette.length) selectBlock(index);
