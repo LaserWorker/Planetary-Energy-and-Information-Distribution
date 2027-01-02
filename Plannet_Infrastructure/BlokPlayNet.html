@@ -251,6 +251,7 @@
   const INTERACTION_RANGE = 5;
   const CAMERA_DISTANCE = 7;
   const ORBIT_PULL = 20;
+  const PLAYER_HEIGHT = 1.45;
 
   const FACE_DEFINITIONS = [
     { axis: 0, sign: 1, label: "+X", uAxis: 2, vAxis: 1 },
@@ -364,6 +365,7 @@
   const run = (name, arg) => hooks[name].forEach((fn) => fn(arg));
   const addForces = (target, position, scale = 1) => {
      for (const force of forces) target.addScaledVector(force(position), scale); };
+  
   const game = {
      scene, camera, playerPosition, velocity, worldUp, moveFrame,
      constants: { HALF_WORLD, SURFACE_GRAVITY },
@@ -453,7 +455,6 @@
     }));
 
     bedrockId = palette.find((b) => b.immovable)?.id ?? -1;
-//    velocityId = palette.find((b) => b.projectile)?.id ?? 0;
     if (bedrockId >= 0 && palette[bedrockId]) bedrockCore.material = palette[bedrockId].material;
     selectedBlock = Math.max(0, palette.findIndex((b) => b.id === manifest.startSelected));
     defaultFill = manifest.defaultFill ?? [];
@@ -483,9 +484,8 @@
     return { cx, cy, cz, index: (lz * chunkSize + ly) * chunkSize + lx, key: `${cx},${cy},${cz}` };
   }
 
-
+// make a chunk if none exists.  
 let defaultChunk = null;
-
 function getDefaultChunk() {
   if (defaultChunk) return defaultChunk;
   defaultChunk = new Uint16Array(chunkSize ** 3);
@@ -497,9 +497,6 @@ function getDefaultChunk() {
   }
   return defaultChunk;
 }
-
-
-
 
   // Binary chunk: [4-byte "PLNC"][1-byte ver][1-byte flags: 0=raw u16, 1=RLE (u16 id, u16 len)][2-byte count]
   function decodeChunk(buffer) {
@@ -587,10 +584,7 @@ function getDefaultChunk() {
     return x >= -5 && x <= 4 && y >= -5 && y <= 4 && z >= -5 && z <= 4;
   }
 
-
-
 let listedChunks;
-
 function hash3(x, y, z) {
   let hash = Math.imul(x | 0, 0x8da6b343) ^ Math.imul(y | 0, 0xd8163841) ^ Math.imul(z | 0, 0xcb1ab31f);
   hash = Math.imul(hash ^ (hash >>> 13), 0x85ebca6b);
@@ -603,8 +597,6 @@ function proceduralBlockType(x, y, z) {
   const value = hash3(x, y, z);
   const rule = defaultFill.find((r) => value < r.upTo);
   return rule ? palette.findIndex((b) => b.name === rule.name) : palette.findIndex((b) => !b.immovable);
-//  const name = value < 0.1 ? "Water" : value < 0.2 ? "Stone" : value < 0.7 ? "Dirt" : "Velocity";
-//  return palette.findIndex((b) => b.name === name);
 }
 
 function blockTypeAt(x, y, z) {
@@ -613,44 +605,11 @@ function blockTypeAt(x, y, z) {
   if (edits.removed.has(key)) return -1;
   if ([x, y, z].some((n) => n < -HALF_WORLD || n >= HALF_WORLD)) return -1;
   if (isCoreBlock(x, y, z)) return bedrockId;
-
-//  const { cx, cy, cz, index, key: cKey } = worldToChunk(x, y, z);
-//  listedChunks ??= new Set((availableChunks ?? []).map(String));
-//  if (!availableChunks || listedChunks.has(cKey)) {
-//    if (!chunkCache.has(cKey)) {
-//      requestChunk(cx, cy, cz);
-//      return -1;
-//    }
-//    const chunk = chunkCache.get(cKey);
-//    if (chunk) {
-//      const id = chunk[index];
-//      return id === 0 ? -1 : palette.findIndex((b) => b.id === id);
-//    }
-//  }
-//  return proceduralBlockType(x, y, z);
-const { cx, cy, cz, index, key: cKey } = worldToChunk(x, y, z);
-if (!chunkCache.has(cKey)) requestChunk(cx, cy, cz);
-const id = chunkCache.get(cKey)?.[index];
-return id ? palette.findIndex((b) => b.id === id) : -1;
+  const { cx, cy, cz, index, key: cKey } = worldToChunk(x, y, z);
+  if (!chunkCache.has(cKey)) requestChunk(cx, cy, cz);
+  const id = chunkCache.get(cKey)?.[index];
+  return id ? palette.findIndex((b) => b.id === id) : -1;
 }
-
-//  function blockTypeAt(x, y, z) {
-//    const key = cellKey(x, y, z);
-//    if (edits.placed.has(key)) return edits.placed.get(key);
-//    if (edits.removed.has(key)) return -1;
-//    if (x < -HALF_WORLD || x >= HALF_WORLD || y < -HALF_WORLD || y >= HALF_WORLD || z < -HALF_WORLD || z >= HALF_WORLD) return -1;
-//    if (isCoreBlock(x, y, z)) return bedrockId;
-
-//    const { cx, cy, cz, index, key: cKey } = worldToChunk(x, y, z);
-//    if (!chunkCache.has(cKey)) {
-//      requestChunk(cx, cy, cz);
-//      return -1;
-//    }
-//    const chunk = chunkCache.get(cKey);
-//    if (!chunk) return -1;
-//    const id = chunk[index];
-//    return id === 0 ? -1 : id;
-//  }
 
   function makeFaceTexture(face) {
     const textureCanvas = document.createElement("canvas");
@@ -769,9 +728,7 @@ return id ? palette.findIndex((b) => b.id === id) : -1;
     }
     
 const radialAltitude = p.length() - HALF_WORLD;
-//    const blend = THREE.MathUtils.smoothstep(altitude, ORBIT_ALTITUDE - 300, ORBIT_ALTITUDE);
 const blend = THREE.MathUtils.smoothstep(radialAltitude, ORBIT_ALTITUDE * 0.57, ORBIT_ALTITUDE);
-//    isOrbital = altitude > ORBIT_ALTITUDE;
 isOrbital = radialAltitude > ORBIT_ALTITUDE;
     
     const previousUp = worldUp.clone();
@@ -885,59 +842,6 @@ function buildSurfacePatch() {
   }
 }
 
-//  function buildSurfacePatch() {
-//    const face = currentFace;
-//    const centerU = Math.max(-HALF_WORLD, Math.min(HALF_WORLD - 1, Math.floor(playerPosition.getComponent(face.uAxis) / 16) * 16));
-//    const centerV = Math.max(-HALF_WORLD, Math.min(HALF_WORLD - 1, Math.floor(playerPosition.getComponent(face.vAxis) / 16) * 16));
-//    const playerDepth = HALF_WORLD - face.sign * playerPosition.getComponent(face.axis);
-//    const depthStart = Math.max(0, Math.min(WORLD_SIZE - VISIBLE_DEPTH, Math.floor(playerDepth / 16) * 16));
-//    const nextPatchKey = `${face.label}:${centerU}:${centerV}:${depthStart}`;
-//    if (nextPatchKey === patchKey) return;
-//    patchKey = nextPatchKey;
-//
-//    for (const mesh of worldBlocks.children) mesh.dispose?.();
-//    worldBlocks.clear();
-//
-//    const buckets = new Map();
-//    for (let u = centerU - PATCH_RADIUS; u <= centerU + PATCH_RADIUS; u += 1) {
-//      if (u < -HALF_WORLD || u >= HALF_WORLD) continue;
-//      for (let v = centerV - PATCH_RADIUS; v <= centerV + PATCH_RADIUS; v += 1) {
-//        if (v < -HALF_WORLD || v >= HALF_WORLD) continue;
-//        for (let depth = depthStart; depth < depthStart + VISIBLE_DEPTH; depth += 1) {
-//          const coordinates = blockCoordinates(face, u, v, depth);
-//          const type = blockTypeAt(...coordinates);
-//          if (type < 0 || !palette[type]) continue;
-//          const outward = [...coordinates];
-//          outward[face.axis] += face.sign;
-//          if (depth === depthStart || blockTypeAt(...outward) < 0) {
-//            if (!buckets.has(type)) buckets.set(type, []);
-//            buckets.get(type).push(coordinates);
-//          }
-//          break;
-//        }
-//      }
-//    }
-//
-//    const matrix = new THREE.Matrix4();
-//    const pos = new THREE.Vector3();
-//    const scale = new THREE.Vector3(1, 1, 1);
-//    const quat = new THREE.Quaternion();
-//    const normal = faceNormal(face);
-//
-//    for (const [type, coords] of buckets) {
-//      const mesh = new THREE.InstancedMesh(blockGeometry, palette[type].material, coords.length);
-//      mesh.userData.blocks = coords;
-//      mesh.userData.blockType = type;
-//      coords.forEach((c, i) => {
-//        pos.set(c[0] + 0.5, c[1] + 0.5, c[2] + 0.5).addScaledVector(normal, 0.01);
-//        matrix.compose(pos, quat, scale);
-//        mesh.setMatrixAt(i, matrix);
-//      });
-//      mesh.instanceMatrix.needsUpdate = true;
-//      worldBlocks.add(mesh);
-//    }
-//  }
-
   function findTargetBlock() {
     raycaster.setFromCamera(pointer, camera);
     const hits = raycaster.intersectObjects(worldBlocks.children, false);
@@ -996,21 +900,7 @@ function buildSurfacePatch() {
     updateHotbar();
     showNotice(`${block.name} placed.`);
   }
-
-//  function throwVelocityBlock(ejectOppositeCamera = false) {
-//    const block = palette[velocityId];
-//    if (!block || block.inventory < 1) return showNotice("No Velocity blocks left.");
-//    camera.getWorldDirection(cameraForward).normalize();
-//    const dir = ejectOppositeCamera ? cameraForward.clone().negate() : cameraForward;
-//    const mesh = new THREE.Mesh(blockGeometry, block.material);
-//    mesh.scale.setScalar(0.7);
-//    mesh.position.copy(playerPosition).addScaledVector(dir, 1.2).addScaledVector(worldUp, 0.45);
-//    scene.add(mesh);
-//    projectiles.push({ mesh, velocity: dir.clone().multiplyScalar(VELOCITY_THROW_SPEED), age: 0 });
-//    velocity.addScaledVector(cameraForward, ejectOppositeCamera ? PLAYER_RECOIL_SPEED : -PLAYER_RECOIL_SPEED);
-//    block.inventory -= 1;
-//    updateHotbar();
-//  }
+  
 function respawn() {
   playerPosition.set(0, PLAYER_SURFACE, 0);
   velocity.set(0, 0, 0);
@@ -1022,6 +912,7 @@ function respawn() {
   grounded = true;
   patchKey = "";
 }
+  
 function enterOrbit(up) {
   worldUp.copy(up);
   moveFrame.setFromUnitVectors(cameraWorldUp, up);
@@ -1029,6 +920,7 @@ function enterOrbit(up) {
   isOrbital = true;
   grounded = false;
 }
+  
 function spawnProjectile(block, dir, speed) {
   const mesh = new THREE.Mesh(blockGeometry, block.material);
   mesh.scale.setScalar(0.7);
@@ -1036,6 +928,7 @@ function spawnProjectile(block, dir, speed) {
   scene.add(mesh);
   projectiles.push({ mesh, velocity: dir.clone().multiplyScalar(speed), age: 0 });
 }
+  
 function useInAir() {
   const block = palette[selectedBlock];
   if (!block?.mod.onAirUse) return showNotice(`${block?.name ?? "Block"} has no flying action.`);
@@ -1084,8 +977,7 @@ function useInAir() {
       }
     }
   }
-
-
+  
 const SKIN = 0.02;
 
 // The block `offset` cells above (+) or below (-) the player's feet
@@ -1136,9 +1028,6 @@ function resolveBlockGrounding() {
   return (grounded = true);
 }
 
-
-const PLAYER_HEIGHT = 1.45;
-
 // Is any block in the space above the foot cell, up to the top of the head?
 function headBlocked() {
   const height = playerPosition.getComponent(currentFace.axis) * currentFace.sign;
@@ -1170,40 +1059,7 @@ function movePlayer(dt) {
       velocity.setComponent(a, 0);
     }
   }
-//function movePlayer(dt) {
-//  const { axis, uAxis, vAxis } = currentFace;
-//  for (const a of [uAxis, vAxis, axis]) {
-//    const old = playerPosition.getComponent(a);
-//    playerPosition.setComponent(a, old + velocity.getComponent(a) * dt);
-//    // Block walls 2+ high; 1-block ledges are stepped up
-//    if (a !== axis && !isOrbital && solidAtFeet(0) && solidAtFeet(1)) {
-//      playerPosition.setComponent(a, old);
-//      velocity.setComponent(a, 0);
-//    }
-//  }
-}
-
-//  function resolveBlockGrounding() {
-//    if (isOrbital) return (grounded = false);
-//    const face = currentFace;
-//    const sign = face.sign;
-//    const outward = playerPosition.getComponent(face.axis) * sign;
-//    const blockAxis = Math.floor(playerPosition.getComponent(face.axis) - sign * 0.51);
-//    const c = [0, 0, 0];
-//    c[face.axis] = blockAxis;
-//    c[face.uAxis] = THREE.MathUtils.clamp(Math.floor(playerPosition.getComponent(face.uAxis)), -HALF_WORLD, HALF_WORLD - 1);
-//    c[face.vAxis] = THREE.MathUtils.clamp(Math.floor(playerPosition.getComponent(face.vAxis)), -HALF_WORLD, HALF_WORLD - 1);
-//    const surface = sign > 0 ? blockAxis + 1 : -blockAxis;
-//    const normalSpeed = velocity.dot(faceNormal(face));
-//    if (blockTypeAt(...c) >= 0 && outward <= surface + 0.02 && normalSpeed <= 0) {
-//      playerPosition.setComponent(face.axis, sign * (surface + 0.02));
-//      velocity.addScaledVector(faceNormal(face), -normalSpeed);
-//      grounded = true;
-//    } else {
-//      grounded = false;
-//    }
-//  }
-
+  
   function update(delta) {
     run("beforeUpdate", delta);
     const altitude = updateGravityMode();
@@ -1252,10 +1108,6 @@ for (let i = 0; i < steps; i += 1) {
   }
   resolveBlockGrounding();
 }
-//  for (let i = 0; i < steps; i += 1) {
-//      playerPosition.addScaledVector(velocity, delta / steps);
-//      resolveBlockGrounding();
-//    }
 
     updateProjectiles(delta);
     buildSurfacePatch();
