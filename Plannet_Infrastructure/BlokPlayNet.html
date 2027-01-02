@@ -414,6 +414,16 @@
     return (r << 16) | (g << 8) | b;
   }
 
+  function createDefaultOutlineMaterial(color) {
+    const faceColor = new THREE.Color(color);
+    const luminance = 0.2126 * faceColor.r + 0.7152 * faceColor.g + 0.0722 * faceColor.b;
+    return new THREE.LineBasicMaterial({
+      color: luminance > 0.45 ? 0x20242b : 0xf2f5f9,
+      depthWrite: false,
+      toneMapped: false,
+    });
+  }
+
   async function loadPlanetManifest(url = PLANET_MANIFEST_URL) {
     const manifestUrl = new URL(url, window.location.href);
     const res = await fetch(manifestUrl);
@@ -438,12 +448,17 @@
             toneMapped: false,
             transparent: true,
           });
+      const name = mod.name ?? entry.name ?? `Block ${entry.id}`;
+      const outlineMaterial = mod.createOutlineMaterial
+        ? mod.createOutlineMaterial(THREE, { id: entry.id, name, color, texture })
+        : createDefaultOutlineMaterial(color);
       return {
         id: entry.id,
-        name: mod.name ?? entry.name ?? `Block ${entry.id}`,
+        name,
         color,
         texture,
         material,
+        outlineMaterial,
         mod,
         immovable: Boolean(mod.immovable ?? entry.immovable),
         unlimited: Boolean(mod.unlimited ?? entry.unlimited),
@@ -808,13 +823,6 @@ const BLOCK_EDGE_OFFSETS = [
   [-0.515, 0.515, -0.515, -0.515, 0.515, 0.515],
   [0.515, 0.515, -0.515, 0.515, 0.515, 0.515],
 ];
-const blockOutlineMaterial = new THREE.LineBasicMaterial({
-  color: 0xffffff,
-  vertexColors: true,
-  depthWrite: false,
-  toneMapped: false,
-});
-
 function buildSurfacePatch() {
   const center = playerPosition.toArray().map((n) => Math.floor(n / 8) * 8 + 4);
   const nextPatchKey = center.join(":");
@@ -858,12 +866,8 @@ function buildSurfacePatch() {
     worldBlocks.add(mesh);
   }
 
-  const outlineVertices = [];
-  const outlineColors = [];
   for (const [type, coords] of buckets) {
-    const faceColor = new THREE.Color(palette[type].color);
-    const luminance = 0.2126 * faceColor.r + 0.7152 * faceColor.g + 0.0722 * faceColor.b;
-    const outlineColor = new THREE.Color(luminance > 0.45 ? 0x20242b : 0xf2f5f9);
+    const outlineVertices = [];
     for (const [x, y, z] of coords) {
       const center = [x + 0.5, y + 0.5, z + 0.5];
       for (const edge of BLOCK_EDGE_OFFSETS) {
@@ -871,21 +875,17 @@ function buildSurfacePatch() {
           center[0] + edge[0], center[1] + edge[1], center[2] + edge[2],
           center[0] + edge[3], center[1] + edge[4], center[2] + edge[5],
         );
-        for (let endpoint = 0; endpoint < 2; endpoint += 1) {
-          outlineColors.push(outlineColor.r, outlineColor.g, outlineColor.b);
-        }
       }
     }
-  }
-  if (outlineVertices.length) {
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(outlineVertices, 3));
-    geometry.setAttribute("color", new THREE.Float32BufferAttribute(outlineColors, 3));
-    const outlines = new THREE.LineSegments(geometry, blockOutlineMaterial);
-    outlines.name = "Block outlines";
-    outlines.renderOrder = 1;
-    outlines.userData.isBlockOutlines = true;
-    worldBlocks.add(outlines);
+    if (outlineVertices.length) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(outlineVertices, 3));
+      const outlines = new THREE.LineSegments(geometry, palette[type].outlineMaterial);
+      outlines.name = `${palette[type].name} outlines`;
+      outlines.renderOrder = 1;
+      outlines.userData.isBlockOutlines = true;
+      worldBlocks.add(outlines);
+    }
   }
 
   // Stop the outer planet faces flickering against the surface blocks

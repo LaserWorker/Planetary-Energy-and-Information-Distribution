@@ -13,6 +13,11 @@ function launch(game, block, backwards) {
 
 export default {
   name: "Velocity", defaultColor: 0xaa4c2c, projectile: true,
+  createOutlineMaterial: (THREE) => new THREE.LineBasicMaterial({
+    color: 0xffe0cf,
+    depthWrite: false,
+    toneMapped: false,
+  }),
   // right-click while airborne: eject it behind you, boosting you where you look
   onAirUse: (game, block) => launch(game, block, true),
   // Q: throw it forward
