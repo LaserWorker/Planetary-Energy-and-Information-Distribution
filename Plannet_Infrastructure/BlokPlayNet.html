@@ -793,7 +793,25 @@ isOrbital = radialAltitude > ORBIT_ALTITUDE;
 
 
 
-const VIEW_RADIUS = 20;
+const VIEW_RADIUS = 32;
+const BLOCK_EDGE_OFFSETS = [
+  [-0.502, -0.502, -0.502, 0.502, -0.502, -0.502],
+  [-0.502, 0.502, -0.502, 0.502, 0.502, -0.502],
+  [-0.502, -0.502, 0.502, 0.502, -0.502, 0.502],
+  [-0.502, 0.502, 0.502, 0.502, 0.502, 0.502],
+  [-0.502, -0.502, -0.502, -0.502, 0.502, -0.502],
+  [0.502, -0.502, -0.502, 0.502, 0.502, -0.502],
+  [-0.502, -0.502, 0.502, -0.502, 0.502, 0.502],
+  [0.502, -0.502, 0.502, 0.502, 0.502, 0.502],
+  [-0.502, -0.502, -0.502, -0.502, -0.502, 0.502],
+  [0.502, -0.502, -0.502, 0.502, -0.502, 0.502],
+  [-0.502, 0.502, -0.502, -0.502, 0.502, 0.502],
+  [0.502, 0.502, -0.502, 0.502, 0.502, 0.502],
+];
+const blockOutlineMaterial = new THREE.LineBasicMaterial({
+  color: 0x171b22,
+  toneMapped: false,
+});
 
 function buildSurfacePatch() {
   const center = playerPosition.toArray().map((n) => Math.floor(n / 8) * 8 + 4);
@@ -801,7 +819,9 @@ function buildSurfacePatch() {
   if (nextPatchKey === patchKey) return;
   patchKey = nextPatchKey;
 
-  for (const mesh of worldBlocks.children) mesh.dispose();
+  for (const child of worldBlocks.children) {
+    if (child.userData.isBlockOutlines) child.geometry.dispose();
+  }
   worldBlocks.clear();
 
   // Read the area once, with a 1-block border for neighbor checks
@@ -834,6 +854,27 @@ function buildSurfacePatch() {
     mesh.userData.blockType = type;
     coords.forEach(([x, y, z], n) => mesh.setMatrixAt(n, matrix.makeTranslation(x + 0.5, y + 0.5, z + 0.5)));
     worldBlocks.add(mesh);
+  }
+
+  const outlineVertices = [];
+  for (const coords of buckets.values()) {
+    for (const [x, y, z] of coords) {
+      const center = [x + 0.5, y + 0.5, z + 0.5];
+      for (const edge of BLOCK_EDGE_OFFSETS) {
+        outlineVertices.push(
+          center[0] + edge[0], center[1] + edge[1], center[2] + edge[2],
+          center[0] + edge[3], center[1] + edge[4], center[2] + edge[5],
+        );
+      }
+    }
+  }
+  if (outlineVertices.length) {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(outlineVertices, 3));
+    const outlines = new THREE.LineSegments(geometry, blockOutlineMaterial);
+    outlines.name = "Block outlines";
+    outlines.userData.isBlockOutlines = true;
+    worldBlocks.add(outlines);
   }
 
   // Stop the outer planet faces flickering against the surface blocks
